@@ -132,8 +132,8 @@ const Subscribe = () => {
           callback: (token: string) => {
             if (!isMounted) return;
 
+            // Update the token without clearing submission feedback.
             setTurnstileToken(token);
-            setFeedback(null);
           },
 
           "expired-callback": () => {
@@ -159,6 +159,7 @@ const Subscribe = () => {
       } catch {
         if (!isMounted) return;
 
+        setIsTurnstileReady(false);
         setFeedback({
           type: "error",
           message:
@@ -167,12 +168,15 @@ const Subscribe = () => {
       }
     };
 
-    const existingScript = document.getElementById(
-      TURNSTILE_SCRIPT_ID,
-    ) as HTMLScriptElement | null;
+    let scriptElement: HTMLScriptElement | null = null;
 
     const handleScriptLoad = () => {
       if (!isMounted) return;
+
+      if (scriptElement) {
+        scriptElement.dataset.loaded = "true";
+        delete scriptElement.dataset.loadFailed;
+      }
 
       renderWidget();
     };
@@ -180,6 +184,12 @@ const Subscribe = () => {
     const handleScriptError = () => {
       if (!isMounted) return;
 
+      if (scriptElement) {
+        scriptElement.dataset.loadFailed = "true";
+        delete scriptElement.dataset.loaded;
+      }
+
+      setIsTurnstileReady(false);
       setFeedback({
         type: "error",
         message:
@@ -187,44 +197,65 @@ const Subscribe = () => {
       });
     };
 
+    // Reuse an existing script when possible. Replace a script that
+    // previously failed so a subsequent visit can retry the download.
+    const existingScript = document.getElementById(
+      TURNSTILE_SCRIPT_ID,
+    ) as HTMLScriptElement | null;
+
     if (window.turnstile) {
       renderWidget();
-    } else if (existingScript) {
-      existingScript.addEventListener("load", handleScriptLoad);
-      existingScript.addEventListener("error", handleScriptError);
+    } else if (existingScript?.dataset.loadFailed === "true") {
+      existingScript.remove();
 
-      // The script may already have completed loading.
-      if (existingScript.dataset.loaded === "true") {
+      scriptElement = document.createElement("script");
+      scriptElement.id = TURNSTILE_SCRIPT_ID;
+      scriptElement.src = TURNSTILE_SCRIPT_URL;
+      scriptElement.async = true;
+      scriptElement.defer = true;
+
+      scriptElement.addEventListener("load", handleScriptLoad, {
+        once: true,
+      });
+      scriptElement.addEventListener("error", handleScriptError, {
+        once: true,
+      });
+
+      document.head.appendChild(scriptElement);
+    } else if (existingScript) {
+      scriptElement = existingScript;
+
+      scriptElement.addEventListener("load", handleScriptLoad);
+      scriptElement.addEventListener("error", handleScriptError);
+
+      // The existing script may already have finished loading.
+      if (scriptElement.dataset.loaded === "true") {
         renderWidget();
       }
     } else {
-      const script = document.createElement("script");
+      scriptElement = document.createElement("script");
 
-      script.id = TURNSTILE_SCRIPT_ID;
-      script.src = TURNSTILE_SCRIPT_URL;
-      script.async = true;
-      script.defer = true;
+      scriptElement.id = TURNSTILE_SCRIPT_ID;
+      scriptElement.src = TURNSTILE_SCRIPT_URL;
+      scriptElement.async = true;
+      scriptElement.defer = true;
 
-      script.addEventListener(
-        "load",
-        () => {
-          script.dataset.loaded = "true";
-          handleScriptLoad();
-        },
-        { once: true },
-      );
+      scriptElement.addEventListener("load", handleScriptLoad, {
+        once: true,
+      });
+      scriptElement.addEventListener("error", handleScriptError, {
+        once: true,
+      });
 
-      script.addEventListener("error", handleScriptError, { once: true });
-
-      document.head.appendChild(script);
+      document.head.appendChild(scriptElement);
     }
 
     return () => {
       isMounted = false;
 
-      if (existingScript) {
-        existingScript.removeEventListener("load", handleScriptLoad);
-        existingScript.removeEventListener("error", handleScriptError);
+      if (scriptElement) {
+        scriptElement.removeEventListener("load", handleScriptLoad);
+        scriptElement.removeEventListener("error", handleScriptError);
       }
 
       if (widgetId && window.turnstile?.remove) {
@@ -247,6 +278,22 @@ const Subscribe = () => {
       setFeedback({
         type: "error",
         message: "Please enter your email address.",
+      });
+      return;
+    }
+
+    // Explicitly validate the email before sending the request.
+    const emailInput = event.currentTarget.elements.namedItem("email");
+
+    if (
+      !(emailInput instanceof HTMLInputElement) ||
+      !emailInput.checkValidity()
+    ) {
+      emailInput instanceof HTMLInputElement && emailInput.reportValidity();
+
+      setFeedback({
+        type: "error",
+        message: "Please enter a valid email address.",
       });
       return;
     }
@@ -402,7 +449,7 @@ const Subscribe = () => {
                     </div>
                   </div>
 
-                  <form onSubmit={handleSubmit} className="mt-5" noValidate>
+                  <form onSubmit={handleSubmit} className="mt-5">
                     <label htmlFor="waitlist-email" className="sr-only">
                       Email address
                     </label>
