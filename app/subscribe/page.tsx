@@ -59,6 +59,11 @@ type SubscribeResponse = {
   error?: string;
 };
 
+type Feedback = {
+  type: "success" | "error";
+  message: string;
+};
+
 const benefits = [
   {
     icon: Newspaper,
@@ -83,10 +88,11 @@ const Subscribe = () => {
   const [turnstileToken, setTurnstileToken] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isTurnstileReady, setIsTurnstileReady] = useState(false);
-  const [feedback, setFeedback] = useState<{
-    type: "success" | "error";
-    message: string;
-  } | null>(null);
+
+  // Submission feedback is kept separate from Turnstile feedback.
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
+  const [verificationFeedback, setVerificationFeedback] =
+    useState<Feedback | null>(null);
 
   const turnstileContainerRef = useRef<HTMLDivElement>(null);
   const turnstileWidgetIdRef = useRef<string | null>(null);
@@ -102,7 +108,7 @@ const Subscribe = () => {
   // Load and render Cloudflare Turnstile.
   useEffect(() => {
     if (!TURNSTILE_SITE_KEY) {
-      setFeedback({
+      setVerificationFeedback({
         type: "error",
         message:
           "Security verification is not configured. Please try again later.",
@@ -132,8 +138,11 @@ const Subscribe = () => {
           callback: (token: string) => {
             if (!isMounted) return;
 
-            // Update the token without clearing submission feedback.
             setTurnstileToken(token);
+
+            // Clear only verification feedback.
+            // Preserve any submission success or error message.
+            setVerificationFeedback(null);
           },
 
           "expired-callback": () => {
@@ -146,7 +155,7 @@ const Subscribe = () => {
             if (!isMounted) return;
 
             setTurnstileToken("");
-            setFeedback({
+            setVerificationFeedback({
               type: "error",
               message:
                 "Security verification failed. Please refresh the verification and try again.",
@@ -160,7 +169,7 @@ const Subscribe = () => {
         if (!isMounted) return;
 
         setIsTurnstileReady(false);
-        setFeedback({
+        setVerificationFeedback({
           type: "error",
           message:
             "Unable to load security verification. Please refresh the page and try again.",
@@ -190,7 +199,7 @@ const Subscribe = () => {
       }
 
       setIsTurnstileReady(false);
-      setFeedback({
+      setVerificationFeedback({
         type: "error",
         message:
           "Unable to load security verification. Please check your connection and refresh the page.",
@@ -289,7 +298,9 @@ const Subscribe = () => {
       !(emailInput instanceof HTMLInputElement) ||
       !emailInput.checkValidity()
     ) {
-      emailInput instanceof HTMLInputElement && emailInput.reportValidity();
+      if (emailInput instanceof HTMLInputElement) {
+        emailInput.reportValidity();
+      }
 
       setFeedback({
         type: "error",
@@ -420,9 +431,9 @@ const Subscribe = () => {
                 </h1>
 
                 <p className="mt-5 max-w-[510px] text-base leading-7 text-[#5577a9] sm:text-lg sm:leading-[1.8]">
-                  We&apos;re working hard to bring Eaglespress to iOS.
+                  We're working hard to bring Eaglespress to iOS.
                   <br className="hidden sm:block" />
-                  Be the first to know when it&apos;s ready!
+                  Be the first to know when it's ready!
                 </p>
 
                 {/* Signup card */}
@@ -443,8 +454,8 @@ const Subscribe = () => {
                       </h2>
 
                       <p className="mt-2 text-sm leading-6 text-[#6482ad] sm:text-base">
-                        Enter your email address and we&apos;ll notify you as
-                        soon as the iOS app is available.
+                        Enter your email address and we'll notify you as soon as
+                        the iOS app is available.
                       </p>
                     </div>
                   </div>
@@ -546,7 +557,7 @@ const Subscribe = () => {
                       )}
                     </button>
 
-                    {/* Form feedback */}
+                    {/* Submission feedback */}
                     {feedback && (
                       <div
                         role="status"
@@ -572,6 +583,35 @@ const Subscribe = () => {
                         )}
 
                         <span>{feedback.message}</span>
+                      </div>
+                    )}
+
+                    {/* Turnstile verification feedback */}
+                    {verificationFeedback && (
+                      <div
+                        role="status"
+                        aria-live="polite"
+                        className={`mt-4 flex items-start gap-2 rounded-xl px-3 py-3 text-sm leading-5 ${
+                          verificationFeedback.type === "success"
+                            ? "bg-green-50 text-green-800"
+                            : "bg-red-50 text-red-700"
+                        }`}
+                      >
+                        {verificationFeedback.type === "success" ? (
+                          <CheckCircle2
+                            size={18}
+                            className="mt-0.5 shrink-0"
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <AlertCircle
+                            size={18}
+                            className="mt-0.5 shrink-0"
+                            aria-hidden="true"
+                          />
+                        )}
+
+                        <span>{verificationFeedback.message}</span>
                       </div>
                     )}
 
