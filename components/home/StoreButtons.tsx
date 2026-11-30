@@ -1,11 +1,12 @@
 import Image from "next/image";
+import Link from "next/link";
 
 // ─────────────────────────────────────────────────────────────
 // CONSTANTS
 // ─────────────────────────────────────────────────────────────
 
 const GOOGLE_PLAY_URL = "https://play.google.com/store";
-const APP_STORE_URL = "https://www.apple.com/app-store/";
+// const APP_STORE_URL = "https://www.apple.com/app-store/"; For use when the Apple store url is ready
 
 const googlePlayImage = "/google-play-button.png";
 const appleStoreImage = "/apple-store-button.png";
@@ -33,7 +34,8 @@ const StoreButtons = ({ compact = false }: { compact?: boolean }) => {
         />
       </a>
 
-      <a
+      {/* Apple App Store button when apple store url is ready */}
+      {/* <a
         href={APP_STORE_URL}
         target="_blank"
         rel="noopener noreferrer"
@@ -51,7 +53,26 @@ const StoreButtons = ({ compact = false }: { compact?: boolean }) => {
               : "h-[44px] w-auto object-contain"
           }
         />
-      </a>
+      </a> */}
+
+      {/* Apple store button for the waiting list */}
+      <Link
+        href={"/subscribe"}
+        aria-label="Join the Eaglespress waiting list"
+        className="inline-flex transition-transform duration-200 hover:scale-[1.04] active:scale-95"
+      >
+        <Image
+          src={appleStoreImage}
+          alt="Download on the App Store"
+          width={260}
+          height={78}
+          className={
+            compact
+              ? "h-[34px] w-auto object-contain"
+              : "h-[44px] w-auto object-contain"
+          }
+        />
+      </Link>
     </div>
   );
 };
