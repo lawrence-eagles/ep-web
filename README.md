@@ -23,7 +23,7 @@ in the image i uploaded, upscale the commuters and on-the-go readers image. make
 Note I am using Vinext.
 1. Use Tailwind CSS 4
 2. Use lucide react
-3. The hero image is here: /about-us-hero.png use it
+3. The hero image is here: /waitlist-hero-image.png use it
 4. The Our Team image is here: /our-team.png use it
 5. The Apple Store button is here: /apple-store-button.png use it
 6. The Google Play button is here: /google-play-button.png use it
