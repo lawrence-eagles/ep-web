@@ -309,7 +309,7 @@ const ContactPageClient = () => {
                   <h3 className="font-bold text-[#102345]">Call Us</h3>
 
                   <a
-                    href="tel:+2348175461789"
+                    href="tel:+2349136151655"
                     className="mt-1 block text-sm font-medium text-blue-700 transition-colors hover:text-blue-900"
                   >
                     +234 913 615 1655
