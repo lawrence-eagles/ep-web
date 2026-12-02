@@ -234,7 +234,7 @@ const Download = () => {
                 href="#download"
                 className="mt-7 inline-flex w-fit items-center gap-2 rounded-full bg-blue-600 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-blue-500/20 transition-all duration-200 hover:-translate-y-0.5 hover:bg-blue-700 hover:shadow-blue-500/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
               >
-                Explore Features
+                Download the App
                 <ArrowRight size={17} aria-hidden="true" />
               </Link>
             </div>
@@ -315,8 +315,10 @@ const Download = () => {
               </h2>
 
               <p className="mt-3 max-w-[430px] text-sm leading-[1.8] text-[#5574b8] sm:text-base">
-                Available on both Android and iOS devices. Join millions of
-                informed readers worldwide.
+                {/* Available on both Android and iOS devices. Join millions of
+                informed readers worldwide. */}
+                Available on both Android devices. With iOS support comming
+                soon. Join our growing community of smart readers.
               </p>
 
               <div className="mt-6">
