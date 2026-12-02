@@ -260,6 +260,7 @@ const Download = () => {
               ))}
             </div> */}
 
+            {/* Features grid version three has no vertical or horizontal borders */}
             <div className="grid grid-cols-2 pt-5 sm:grid-cols-3 lg:pt-0">
               {FEATURES.map((feature) => (
                 <div
