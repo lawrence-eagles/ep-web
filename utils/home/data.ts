@@ -170,7 +170,7 @@ export const termsSections: TermsSection[] = [
       },
       {
         type: "paragraph",
-        text: "1.3. By creating an account, accessing or using the Service, you agree to be bound by these Terms and our Privacy Policy, available at ",
+        text: "1.3. By creating an account, accessing or using the Service, you agree to be bound by these Terms and our Privacy Policy, available at https://eaglespress.com/privacy-policy.com.",
       },
       {
         type: "paragraph",
@@ -721,7 +721,7 @@ export const termsSections: TermsSection[] = [
       },
       {
         type: "paragraph",
-        text: "14.2. Our collection, use, storage, sharing and retention of personal information are described in our Privacy Policy.",
+        text: "14.2. Our collection, use, storage, sharing and retention of personal information are described in our Privacy Policy at https://eaglespress.com/privacy-policy.com.",
       },
       {
         type: "paragraph",
@@ -915,7 +915,7 @@ export const termsSections: TermsSection[] = [
       },
       {
         type: "paragraph",
-        text: "19.2. The latest version will be made available at the Eaglespress Terms and Conditions page.",
+        text: "19.2. The latest version will be made available at the Eaglespress Terms and Conditions page at https://eaglespress.com/terms-and-conditions.com.",
       },
       {
         type: "paragraph",
