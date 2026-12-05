@@ -50,25 +50,35 @@ const TermsSectionContent = ({
                 );
               }
 
-              // The Privacy Policy is an internal page on Eaglespress.
+              // Replace the existing Privacy Policy phrase with a link.
               if (
-                block.text.endsWith("our Privacy Policy, available at ") ||
-                block.text.endsWith("are described in our Privacy Policy.")
+                (section.id === "acceptance-of-these-terms" ||
+                  section.id === "privacy-cookies-and-data-retention") &&
+                block.text.includes("Privacy Policy")
               ) {
+                const policyIndex = block.text.indexOf("Privacy Policy");
+
+                const beforePolicy = block.text.slice(0, policyIndex);
+
+                const afterPolicy = block.text.slice(
+                  policyIndex + "Privacy Policy".length,
+                );
+
+                const isAcceptanceClause =
+                  section.id === "acceptance-of-these-terms";
+
                 return (
                   <p key={`${section.id}-paragraph-${blockIndex}`}>
-                    {block.text}
-                    {section.id === "acceptance-of-these-terms" ||
-                    section.id === "privacy-cookies-and-data-retention" ? (
-                      <Link
-                        href="/privacy-policy"
-                        className="font-semibold text-blue-600 underline decoration-blue-200 underline-offset-2 transition-colors hover:text-blue-800"
-                      >
-                        Privacy Policy
-                      </Link>
-                    ) : null}
-                    {section.id === "acceptance-of-these-terms"
-                      ? ", available at https://eaglespress.com"
+                    {beforePolicy}
+                    <Link
+                      href="/privacy-policy"
+                      className="font-semibold text-blue-600 underline decoration-blue-200 underline-offset-2 transition-colors hover:text-blue-800"
+                    >
+                      Privacy Policy
+                    </Link>
+                    {afterPolicy}
+                    {isAcceptanceClause && afterPolicy.includes("available at")
+                      ? "https://eaglespress.com"
                       : null}
                   </p>
                 );

@@ -105,7 +105,7 @@ const TermsAndConditionsPage = () => {
         <section className="mx-auto max-w-[1320px] px-5 py-6 sm:px-8 sm:py-8 lg:px-12 lg:py-5">
           <div className="grid items-start gap-5 lg:grid-cols-[250px_minmax(0,1fr)] xl:grid-cols-[270px_minmax(0,1fr)] lg:gap-5">
             {/* Table of contents */}
-            <div className="order-1">
+            <div className="order-1 lg:sticky lg:top-6 lg:max-h-[calc(100vh-3rem)] lg:overflow-y-auto lg:overscroll-contain">
               <TableOfContents />
             </div>
 
@@ -131,6 +131,7 @@ const TermsAndConditionsPage = () => {
                     <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
                       Effective
                     </p>
+
                     <p className="mt-0.5 text-xs font-bold text-blue-700">
                       December 4, 2026
                     </p>
