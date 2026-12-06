@@ -64,9 +64,6 @@ const TermsSectionContent = ({
                   policyIndex + "Privacy Policy".length,
                 );
 
-                const isAcceptanceClause =
-                  section.id === "acceptance-of-these-terms";
-
                 return (
                   <p key={`${section.id}-paragraph-${blockIndex}`}>
                     {beforePolicy}
@@ -77,9 +74,6 @@ const TermsSectionContent = ({
                       Privacy Policy
                     </Link>
                     {afterPolicy}
-                    {isAcceptanceClause && afterPolicy.includes("available at")
-                      ? "https://eaglespress.com"
-                      : null}
                   </p>
                 );
               }

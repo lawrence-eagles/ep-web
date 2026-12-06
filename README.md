@@ -10,9 +10,14 @@ This project was created with create-vinext-app.
 - `pnpm run deploy` deploys the Cloudflare Worker.
 
 <!--
-5. Build unsubscribe functionality from the beginning.
-
-This is important for responsible email marketing and compliance. Make your privacy policy explain what information you collect, why you collect it, and how subscribers can withdraw consent.
+The implementation I would choose for cookie consent
+Rather than displaying a cookie banner every time someone opens Eaglespress, I recommend:
+1. Keep the native mobile experience free of an unnecessary browser-style cookie pop-up.
+2. Add a lightweight consent screen to the referral web landing page.
+3. Do not set sid until the visitor accepts referral attribution.
+4. Provide a privacy notice explaining the device information and referral tracking used by the application.
+5. Add a way to withdraw any optional tracking consent.
+This gives you a better user experience while addressing the actual tracking implementation.
  -->
 
 <!--
