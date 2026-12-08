@@ -17,3 +17,10 @@ export type TermsSection = {
     text: string;
   };
 };
+
+
+export type PolicyLink = {
+  id: string;
+  label: string;
+  number: string;
+};

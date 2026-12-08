@@ -13,7 +13,7 @@ import {
   GraduationCap,
   Users,
 } from "lucide-react";
-import { TermsSection } from "@/types";
+import { TermsSection, PolicyLink } from "@/types";
 
 // ─────────────────────────────────────────────────────────────
 // FEATURE DATA
@@ -1031,5 +1031,208 @@ export const termsSections: TermsSection[] = [
       icon: "mail",
       text: "For general support, contact support@eaglespress.com. For legal notices, contact legal@eaglespress.com. For copyright complaints, contact copyright@eaglespress.com.",
     },
+  },
+];
+
+// -----------------------------------------------------------------------------
+// Table of contents
+// Includes every main section and subsection in PRIVACY-POLICY.md.
+// -----------------------------------------------------------------------------
+
+export const policyLinks: PolicyLink[] = [
+  { id: "introduction", label: "Introduction", number: "1" },
+
+  {
+    id: "information-we-collect",
+    label: "Information We Collect",
+    number: "2",
+  },
+  {
+    id: "account-and-profile-information",
+    label: "Account and Profile Information",
+    number: "2.1",
+  },
+  {
+    id: "authentication-and-security-information",
+    label: "Authentication and Security Information",
+    number: "2.2",
+  },
+  {
+    id: "user-generated-content",
+    label: "User-Generated Content",
+    number: "2.3",
+  },
+  {
+    id: "social-and-application-activity",
+    label: "Social and Application Activity",
+    number: "2.4",
+  },
+  {
+    id: "device-and-push-notification-information",
+    label: "Device and Push Notification Information",
+    number: "2.5",
+  },
+  {
+    id: "ip-addresses-and-technical-information",
+    label: "IP Addresses and Technical Information",
+    number: "2.6",
+  },
+  {
+    id: "waiting-list-information",
+    label: "Waiting-List Information",
+    number: "2.7",
+  },
+  {
+    id: "profile-images",
+    label: "Profile Images",
+    number: "2.8",
+  },
+
+  {
+    id: "how-we-use-your-information",
+    label: "How We Use Your Information",
+    number: "3",
+  },
+  {
+    id: "account-management-and-authentication",
+    label: "Account Management and Authentication",
+    number: "3.1",
+  },
+  {
+    id: "providing-application-features",
+    label: "Providing Application Features",
+    number: "3.2",
+  },
+  {
+    id: "application-security-and-abuse-prevention",
+    label: "Application Security and Abuse Prevention",
+    number: "3.3",
+  },
+  {
+    id: "share-link-measurement",
+    label: "Share-Link Measurement",
+    number: "3.4",
+  },
+  {
+    id: "push-notifications",
+    label: "Push Notifications",
+    number: "3.5",
+  },
+  {
+    id: "waiting-list-communications",
+    label: "Waiting-List Communications",
+    number: "3.6",
+  },
+  {
+    id: "ai-assisted-news-summarisation",
+    label: "AI-Assisted News Summarisation",
+    number: "3.7",
+  },
+
+  {
+    id: "how-we-share-your-information",
+    label: "How We Share Your Information",
+    number: "4",
+  },
+  {
+    id: "authentication-providers",
+    label: "Authentication Providers",
+    number: "4.1",
+  },
+  {
+    id: "email-delivery-provider",
+    label: "Email Delivery Provider",
+    number: "4.2",
+  },
+  {
+    id: "image-hosting-provider",
+    label: "Image Hosting Provider",
+    number: "4.3",
+  },
+  {
+    id: "push-notification-provider",
+    label: "Push Notification Provider",
+    number: "4.4",
+  },
+  {
+    id: "ai-processing-provider",
+    label: "AI Processing Provider",
+    number: "4.5",
+  },
+  {
+    id: "security-verification-provider",
+    label: "Security Verification Provider",
+    number: "4.6",
+  },
+  {
+    id: "background-processing-and-storage",
+    label: "Background Processing and Storage",
+    number: "4.7",
+  },
+  {
+    id: "infrastructure-providers",
+    label: "Infrastructure Providers",
+    number: "4.8",
+  },
+  {
+    id: "other-disclosures",
+    label: "Other Disclosures",
+    number: "4.9",
+  },
+
+  {
+    id: "data-storage-and-security",
+    label: "Data Storage and Security",
+    number: "5",
+  },
+  {
+    id: "data-retention",
+    label: "Data Retention",
+    number: "6",
+  },
+  {
+    id: "account-deletion",
+    label: "Account Deletion",
+    number: "7",
+  },
+  {
+    id: "waiting-list-unsubscription",
+    label: "Waiting-List Unsubscription",
+    number: "8",
+  },
+  {
+    id: "cookies-and-similar-technologies",
+    label: "Cookies and Similar Technologies",
+    number: "9",
+  },
+  {
+    id: "international-data-transfers",
+    label: "International Data Transfers",
+    number: "10",
+  },
+  {
+    id: "your-privacy-rights",
+    label: "Your Privacy Rights",
+    number: "11",
+  },
+  {
+    id: "childrens-privacy",
+    label: "Children's Privacy",
+    number: "12",
+  },
+  {
+    id: "third-party-websites-and-services",
+    label: "Third-Party Websites and Services",
+    number: "13",
+  },
+  {
+    id: "changes-to-this-privacy-policy",
+    label: "Changes to This Privacy Policy",
+    number: "14",
+  },
+  {
+    id: "contact-us",
+    label: "Contact Us",
+    number: "15",
   },
 ];

@@ -28,7 +28,7 @@ in the image i uploaded, upscale the commuters and on-the-go readers image. make
 Note I am using Vinext.
 1. Use Tailwind CSS 4
 2. Use lucide react
-3. The hero image is here: /terms-and-conditions-hero-image.png use it
+3. The hero image is here: /privacy-policy-hero-image.png use it
 4. handle caching
 5. Use Nextjs Link
 6. Use Nextjs Image
@@ -41,9 +41,8 @@ Import it like this and use it: import Header from "@/components/Header";
 
 Import it like this and use it: import Footer from "@/components/Footer";
 9. Make this page should be responsive
-10. Note replace the terms and conditions in the UI I uploaded with the real terms and conditions in the TERMS-AND-CONDITION.md file i uploaded (this is the real terms and conditions use it.)
-11. The privacy policy UI is the same as the terms-and-conditions/page.tsx UI you have implemented above, reuse the same implementation.
-12. Your terms-and-conditions/page.tsx implementation above have the following code rabbit issues:
+10. Note replace the privacy policies in the UI I uploaded with the real privacy policies in the PRIVACY-POLICY.md file i uploaded (this is the real privacy policy use it.)
+11. Take note of the following code rabbit issues and avoid them in this implementation:
   a.  Apply sticky positioning to the grid item.
 
       At desktop widths, this wrapper has the same height as TableOfContents because the grid uses items-start. The sticky aside cannot move outside that wrapper, so the TOC scrolls away with the page. Sticky positioning remains constrained by its containing block. (w3.org)
@@ -58,4 +57,10 @@ Import it like this and use it: import Footer from "@/components/Footer";
       Make sure these issues are fixed in this privacy-policy/page.tsx implementation.
 
       return a complete production ready privacy-policy/page.tsx code. do not omit or miss anything.
+
+return a complete production ready privacy-policy/page.tsx code. do not omit or miss anythihg.
   -->
+
+<!--
+2.5, 3.5, 4.4 9, 4.8, 10, 11, 12, 15
+ -->
