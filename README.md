@@ -46,6 +46,4 @@ Import it like this and use it: import Footer from "@/components/Footer";
 
 <!--
 2.5, 3.5, 4.4 9, 4.8, 10, 11, 12, 15
-
-For that data editing use 4.5 and 4.6 as example
  -->
