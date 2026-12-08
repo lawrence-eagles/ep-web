@@ -42,23 +42,6 @@ Import it like this and use it: import Header from "@/components/Header";
 Import it like this and use it: import Footer from "@/components/Footer";
 9. Make this page should be responsive
 10. Note replace the privacy policies in the UI I uploaded with the real privacy policies in the PRIVACY-POLICY.md file i uploaded (this is the real privacy policy use it.)
-11. Take note of the following code rabbit issues and avoid them in this implementation:
-  a.  Apply sticky positioning to the grid item.
-
-      At desktop widths, this wrapper has the same height as TableOfContents because the grid uses items-start. The sticky aside cannot move outside that wrapper, so the TOC scrolls away with the page. Sticky positioning remains constrained by its containing block. (w3.org)
-
-      Move lg:sticky lg:top-6 to this wrapper. Give the TOC a viewport-bounded height and vertical scrolling so all 22 links remain reachable. Keep the mobile layout in normal flow.
-  b.  Replace the existing policy phrase instead of appending another label.
-
-      Clause 1.3 already ends with “our Privacy Policy, available at ”. This branch renders “…Privacy Policy, available at Privacy Policy, available at https://eaglespress.com”. Clause 14.2 renders “…Privacy Policy.Privacy Policy”.
-
-      Render the policy phrase once, with Privacy Policy as the link. Preserve the surrounding sentence and punctuation.
-
-      Make sure these issues are fixed in this privacy-policy/page.tsx implementation.
-
-      return a complete production ready privacy-policy/page.tsx code. do not omit or miss anything.
-
-return a complete production ready privacy-policy/page.tsx code. do not omit or miss anythihg.
   -->
 
 <!--

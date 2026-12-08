@@ -1063,7 +1063,7 @@ export const policySections: PolicySection[] = [
       },
       {
         type: "paragraph",
-        text: "This Privacy Policy applies to information processed through Eaglespress, including account registration, authentication, profile management, news browsing, comments, social interactions, sharing, notifications and waiting-list subscriptions.",
+        text: "This Privacy Policy applies to information processed through Eaglespress, including account registration, authentication, profile management, news browsing, comments, social interactions, sharing, notifications, waiting-list subscriptions and enquiries submitted through our website contact form.",
       },
       {
         type: "paragraph",
@@ -1279,6 +1279,34 @@ export const policySections: PolicySection[] = [
           },
         ],
       },
+      {
+        type: "subsection",
+        title: "2.9 Contact Form Information",
+        blocks: [
+          {
+            type: "paragraph",
+            text: "When you contact us through the contact form on our website, we collect the information you submit, including:",
+          },
+          {
+            type: "list",
+            items: [
+              "Your name.",
+              "Your email address.",
+              "Subject of your message.",
+              "Message content.",
+              "reCAPTCHA response or verification token submitted with your form.",
+            ],
+          },
+          {
+            type: "paragraph",
+            text: "We use this information to receive, review and respond to your enquiries, feedback, questions and other messages submitted through the contact form.",
+          },
+          {
+            type: "paragraph",
+            text: "The contact form uses EmailJS to process and deliver submitted messages and Google reCAPTCHA to help protect the form against automated and abusive submissions.",
+          },
+        ],
+      },
     ],
   },
   {
@@ -1427,6 +1455,25 @@ export const policySections: PolicySection[] = [
           {
             type: "paragraph",
             text: "The resulting summaries are processed and stored as part of the Eaglespress news content.",
+          },
+        ],
+      },
+      {
+        type: "subsection",
+        title: "3.8 Contact Form Enquiries",
+        blocks: [
+          {
+            type: "paragraph",
+            text: "We use information submitted through our website contact form to:",
+          },
+          {
+            type: "list",
+            items: [
+              "Receive and review enquiries.",
+              "Respond to questions and feedback.",
+              "Communicate with individuals who contact us.",
+              "Protect the contact form against automated submissions and spam.",
+            ],
           },
         ],
       },
@@ -1605,7 +1652,39 @@ export const policySections: PolicySection[] = [
       },
       {
         type: "subsection",
-        title: "4.9 Other Disclosures",
+        title: "4.9 Contact Form Information",
+        blocks: [
+          {
+            type: "paragraph",
+            text: "We use EmailJS to process and deliver messages submitted through the contact form on our website.",
+          },
+          {
+            type: "paragraph",
+            text: "When you submit the contact form, your name, email address, subject, message and associated reCAPTCHA response or verification token are transmitted to EmailJS for message processing and delivery.",
+          },
+        ],
+      },
+      {
+        type: "subsection",
+        title: "4.10 Contact Form Information",
+        blocks: [
+          {
+            type: "paragraph",
+            text: "We use Google reCAPTCHA to help protect our website contact form against automated submissions and spam.",
+          },
+          {
+            type: "paragraph",
+            text: "The contact form uses reCAPTCHA verification as part of the submission process. Information associated with this verification may be processed by Google to assess whether a submission is legitimate.",
+          },
+          {
+            type: "paragraph",
+            text: "Google's processing of information is subject to its applicable privacy policy and terms.",
+          },
+        ],
+      },
+      {
+        type: "subsection",
+        title: "4.11 Other Disclosures",
         blocks: [
           {
             type: "paragraph",
