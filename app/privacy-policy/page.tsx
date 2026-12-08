@@ -1,11 +1,7 @@
 import type { Metadata } from "next";
 import Image from "next/image";
-import Link from "next/link";
 import {
   ArrowUpRight,
-  CheckCircle2,
-  ChevronRight,
-  Cookie,
   Database,
   FileText,
   Globe,
@@ -14,7 +10,6 @@ import {
   Mail,
   ShieldCheck,
   UserRound,
-  Users,
 } from "lucide-react";
 
 import Header from "@/components/Header";
