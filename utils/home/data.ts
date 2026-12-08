@@ -1656,6 +1656,10 @@ export const policySections: PolicySection[] = [
         blocks: [
           {
             type: "paragraph",
+            text: "EmailJS",
+          },
+          {
+            type: "paragraph",
             text: "We use EmailJS to process and deliver messages submitted through the contact form on our website.",
           },
           {
@@ -1668,6 +1672,10 @@ export const policySections: PolicySection[] = [
         type: "subsection",
         title: "4.10 Contact Form Information",
         blocks: [
+          {
+            type: "paragraph",
+            text: "Google reCAPTCHA",
+          },
           {
             type: "paragraph",
             text: "We use Google reCAPTCHA to help protect our website contact form against automated submissions and spam.",
