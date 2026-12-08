@@ -19,6 +19,12 @@
 /waitlist-hero-image.png
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 
+/privacy-policy-hero-image.png
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
+/terms-and-conditions-hero-image.png
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
 /our-team.png
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 
