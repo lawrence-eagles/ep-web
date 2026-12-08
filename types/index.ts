@@ -1,3 +1,5 @@
+import { type LucideIcon } from "lucide-react";
+
 export type ContentBlock =
   | {
       type: "paragraph";
@@ -18,9 +20,24 @@ export type TermsSection = {
   };
 };
 
+export type PrivacyContentBlock =
+  | {
+      type: "paragraph";
+      text: string;
+    }
+  | {
+      type: "list";
+      items: string[];
+    }
+  | {
+      type: "subsection";
+      title: string;
+      blocks: PrivacyContentBlock[];
+    };
 
-export type PolicyLink = {
+export type PolicySection = {
   id: string;
-  label: string;
-  number: string;
+  title: string;
+  icon: LucideIcon;
+  blocks: PrivacyContentBlock[];
 };
