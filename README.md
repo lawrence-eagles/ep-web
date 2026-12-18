@@ -46,4 +46,48 @@ Import it like this and use it: import Footer from "@/components/Footer";
 
 <!--
 2.5, 3.5, 4.4 9, 4.8, 10, 11, 12, 15
+https://simpleicons.org/
  -->
+
+<!--
+The code above is my moderation/reports/page.tsx code. Update the code to implement the UI of the image i uploaded.
+
+Note I am using Vinext.
+1. Use Tailwind CSS 4
+2. Use lucide react
+3. The logo image is here: /eaglespress-web-logo.png use it
+4. handle caching
+5. Use Nextjs Link
+6. Use Nextjs Image
+7. When the view button in each list item is clicked it should link to /modration/reports/[reportsId]
+8. use react query 5
+9. use infinite scroll
+10. the sidebar menu items should correctly highlight the active menu item
+11. Handle loading state
+12. Handle Error
+13. Handle when the list is empty
+14. To get the list of items call my moderationQueue controller below:
+
+
+
+the endpoint is: /api/v1/moderation/reports
+
+15. Make the sidebar a reusable component so that i can reuse it in other pages
+
+16. The sidebar menu items should link as follows:
+a. Analytics links to /moderation/analytics
+b. Banned Users links to /moderation/banned-users
+c. History links to /moderation/history
+d. Moderators links to /moderation/moderators
+e. Moderation links to /moderation/reports
+f. Dashboard linkst to /moderation
+
+return a complete production ready moderation/reports/page.tsx code. do not omit or miss anything.
+ -->
+
+ <!-- 
+ update the image i uploaded as follows:
+1. add History link item to the link items in the sidebar
+2. add Moderators link item to the link items in the side bar
+return the updated image.
+  -->
