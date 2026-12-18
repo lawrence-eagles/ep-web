@@ -1,7 +1,9 @@
 "use client";
+
 import type { ModerationReport, StatusFilter, TargetFilter } from "@/types";
 import { statusFilters, targetTypeOptions } from "@/types";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+
 import { useModerationQueueInfinitScroll } from "@/hooks/useModerationQueueInfinitScroll";
 
 import { useQueryClient } from "@tanstack/react-query";
@@ -110,7 +112,8 @@ export default function ReportsQueue() {
     if (
       reportsQuery.hasNextPage &&
       !reportsQuery.isFetchingNextPage &&
-      !reportsQuery.isFetching
+      !reportsQuery.isFetching &&
+      !reportsQuery.isFetchNextPageError
     ) {
       void reportsQuery.fetchNextPage();
     }
@@ -118,18 +121,26 @@ export default function ReportsQueue() {
     reportsQuery.hasNextPage,
     reportsQuery.isFetchingNextPage,
     reportsQuery.isFetching,
+    reportsQuery.isFetchNextPageError,
     reportsQuery.fetchNextPage,
   ]);
+
+  // ----------------------------------------------------------
+  // INTERSECTION OBSERVER
+  // ----------------------------------------------------------
 
   useEffect(() => {
     const element = observerRef.current;
 
     if (!element) return;
 
+    // Stop automatic loading after a next-page error.
+    // The manual retry button remains available.
     if (
       !reportsQuery.hasNextPage ||
       reportsQuery.isFetchingNextPage ||
-      reportsQuery.isFetching
+      reportsQuery.isFetching ||
+      reportsQuery.isFetchNextPageError
     ) {
       return;
     }
@@ -155,6 +166,7 @@ export default function ReportsQueue() {
     reportsQuery.hasNextPage,
     reportsQuery.isFetchingNextPage,
     reportsQuery.isFetching,
+    reportsQuery.isFetchNextPageError,
   ]);
 
   // ----------------------------------------------------------
@@ -190,6 +202,16 @@ export default function ReportsQueue() {
   const initialLoading = reportsQuery.isPending;
 
   const initialError = reportsQuery.isError && !reportsQuery.data;
+
+  // ----------------------------------------------------------
+  // REFRESH ERROR
+  //
+  // Preserve existing reports while displaying a warning
+  // when a background refresh fails.
+  // ----------------------------------------------------------
+
+  const refreshError =
+    reportsQuery.isRefetchError && Boolean(reportsQuery.data);
 
   // ----------------------------------------------------------
   // RENDER
@@ -363,6 +385,48 @@ export default function ReportsQueue() {
               />
             )}
 
+            {/* REFRESH ERROR */}
+
+            {refreshError && (
+              <div
+                role="alert"
+                className="flex flex-col gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="flex items-start gap-3">
+                  <AlertCircle
+                    size={21}
+                    className="mt-0.5 shrink-0 text-amber-600"
+                  />
+
+                  <div>
+                    <p className="text-sm font-semibold text-[#10164d]">
+                      Unable to refresh reports.
+                    </p>
+
+                    <p className="mt-1 text-sm text-[#69708e]">
+                      Showing previously loaded reports. Please try refreshing
+                      again.
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    void reportsQuery.refetch();
+                  }}
+                  disabled={reportsQuery.isFetching}
+                  className="inline-flex shrink-0 items-center justify-center gap-2 self-start rounded-full border border-amber-300 bg-white px-4 py-2 text-sm font-semibold text-[#10164d] transition-colors hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50 sm:self-center"
+                >
+                  <RefreshCw
+                    size={15}
+                    className={reportsQuery.isFetching ? "animate-spin" : ""}
+                  />
+                  Retry refresh
+                </button>
+              </div>
+            )}
+
             {/* EMPTY STATE */}
 
             {!initialLoading &&
@@ -384,9 +448,13 @@ export default function ReportsQueue() {
 
             {/* =================================================
                 INFINITE SCROLL OBSERVER
+
+                Keep the sentinel mounted even when search
+                returns no matching reports. This ensures
+                the observer can reconnect when search clears.
             ================================================= */}
 
-            {!initialLoading && !initialError && filteredReports.length > 0 && (
+            {!initialLoading && !initialError && (
               <div
                 ref={observerRef}
                 aria-hidden="true"

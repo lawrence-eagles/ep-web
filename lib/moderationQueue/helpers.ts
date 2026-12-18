@@ -94,13 +94,8 @@ export function getRelativeTime(dateString: string): string {
 
   const weeks = Math.floor(days / 7);
 
-  if (weeks < 5) {
-    return `${weeks}w ago`;
-  }
-
-  const months = Math.floor(days / 30);
-
-  if (months < 12) {
+  if (days < 365) {
+    const months = Math.floor(days / 30);
     return `${months}mo ago`;
   }
 
