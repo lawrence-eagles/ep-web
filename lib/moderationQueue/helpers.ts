@@ -2,6 +2,15 @@ import type { ModerationReport, ReportTargetType } from "@/types";
 
 import { FileText, MessageSquare, Users } from "lucide-react";
 
+import {
+  differenceInDays,
+  differenceInHours,
+  differenceInMinutes,
+  differenceInSeconds,
+  isValid,
+  parseISO,
+} from "date-fns";
+
 export function getReportTitle(report: ModerationReport): string {
   const snapshot = report.targetSnapshot;
 
@@ -62,44 +71,63 @@ export function getReportTypeLabel(reason: string): string {
 }
 
 export function getRelativeTime(dateString: string): string {
-  const timestamp = new Date(dateString).getTime();
-
-  if (!Number.isFinite(timestamp)) {
+  if (!dateString || typeof dateString !== "string") {
     return "Unknown date";
   }
 
-  const difference = Math.max(0, Date.now() - timestamp);
+  const date = parseISO(dateString);
 
-  const seconds = Math.floor(difference / 1000);
+  if (!isValid(date)) {
+    return "Unknown date";
+  }
 
-  if (seconds < 60) return "Just now";
+  const now = new Date();
 
-  const minutes = Math.floor(seconds / 60);
+  // Prevent future dates from displaying negative relative times.
+  if (date.getTime() > now.getTime()) {
+    return "Just now";
+  }
+
+  const seconds = differenceInSeconds(now, date);
+
+  if (seconds < 60) {
+    return "Just now";
+  }
+
+  const minutes = differenceInMinutes(now, date);
 
   if (minutes < 60) {
     return `${minutes}m ago`;
   }
 
-  const hours = Math.floor(minutes / 60);
+  const hours = differenceInHours(now, date);
 
   if (hours < 24) {
     return `${hours}h ago`;
   }
 
-  const days = Math.floor(hours / 24);
+  const days = differenceInDays(now, date);
 
   if (days < 7) {
     return `${days}d ago`;
   }
 
+  // Restore weeks before calculating months.
   const weeks = Math.floor(days / 7);
 
+  if (days < 30) {
+    return `${weeks}w ago`;
+  }
+
+  // Keep this condition to prevent 360–364 days from returning "0y ago".
   if (days < 365) {
     const months = Math.floor(days / 30);
     return `${months}mo ago`;
   }
 
-  return `${Math.floor(days / 365)}y ago`;
+  const years = Math.floor(days / 365);
+
+  return `${years}y ago`;
 }
 
 export function getTargetIcon(targetType: ReportTargetType) {

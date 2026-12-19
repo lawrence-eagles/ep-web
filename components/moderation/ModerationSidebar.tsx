@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import Image from "next/image";
 import Link from "next/link";
@@ -63,6 +63,9 @@ export default function ModerationSidebar() {
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
+  const mobileMenuRef = useRef<HTMLElement | null>(null);
+  const hamburgerButtonRef = useRef<HTMLButtonElement | null>(null);
+
   // ----------------------------------------------------------
   // ACTIVE ROUTE DETECTION
   // ----------------------------------------------------------
@@ -82,6 +85,112 @@ export default function ModerationSidebar() {
   const closeMobileMenu = () => {
     setMobileMenuOpen(false);
   };
+
+  // ----------------------------------------------------------
+  // MOBILE DRAWER FOCUS MANAGEMENT
+  // ----------------------------------------------------------
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+
+    const menu = mobileMenuRef.current;
+
+    if (!menu) return;
+
+    const getFocusableElements = () => {
+      return Array.from(
+        menu.querySelectorAll<HTMLElement>(
+          [
+            'a[href]:not([tabindex="-1"])',
+            'button:not([disabled]):not([tabindex="-1"])',
+            'input:not([disabled]):not([tabindex="-1"])',
+            'select:not([disabled]):not([tabindex="-1"])',
+            'textarea:not([disabled]):not([tabindex="-1"])',
+            '[tabindex]:not([tabindex="-1"])',
+          ].join(","),
+        ),
+      ).filter(
+        (element) =>
+          element.getAttribute("aria-hidden") !== "true" &&
+          element.getClientRects().length > 0,
+      );
+    };
+
+    // Move focus to the first navigation link when the drawer opens.
+    const focusableElements = getFocusableElements();
+
+    focusableElements[0]?.focus();
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeMobileMenu();
+        return;
+      }
+
+      if (event.key !== "Tab") return;
+
+      const elements = getFocusableElements();
+
+      if (elements.length === 0) {
+        event.preventDefault();
+        return;
+      }
+
+      const firstElement = elements[0];
+      const lastElement = elements[elements.length - 1];
+
+      const activeElement = document.activeElement;
+
+      // Shift + Tab from the first element wraps to the last.
+      if (
+        event.shiftKey &&
+        (activeElement === firstElement || !menu.contains(activeElement))
+      ) {
+        event.preventDefault();
+        lastElement.focus();
+        return;
+      }
+
+      // Tab from the last element wraps to the first.
+      if (
+        !event.shiftKey &&
+        (activeElement === lastElement || !menu.contains(activeElement))
+      ) {
+        event.preventDefault();
+        firstElement.focus();
+      }
+    };
+
+    // Prevent programmatic or pointer-driven focus from escaping
+    // the open drawer.
+    const handleFocusIn = (event: FocusEvent) => {
+      if (event.target instanceof Node && !menu.contains(event.target)) {
+        const firstElement = getFocusableElements()[0];
+
+        firstElement?.focus();
+      }
+    };
+
+    document.addEventListener("keydown", handleKeyDown);
+    document.addEventListener("focusin", handleFocusIn);
+
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      document.removeEventListener("focusin", handleFocusIn);
+    };
+  }, [mobileMenuOpen]);
+
+  // ----------------------------------------------------------
+  // RETURN FOCUS WHEN MOBILE MENU CLOSES
+  // ----------------------------------------------------------
+
+  useEffect(() => {
+    if (mobileMenuOpen) return;
+
+    // Restore focus to the hamburger button after closing.
+    hamburgerButtonRef.current?.focus();
+  }, [mobileMenuOpen]);
 
   // ----------------------------------------------------------
   // RENDER
@@ -155,6 +264,7 @@ export default function ModerationSidebar() {
         {/* Hamburger Button */}
 
         <button
+          ref={hamburgerButtonRef}
           type="button"
           onClick={() => setMobileMenuOpen((previous) => !previous)}
           aria-label={
@@ -180,6 +290,7 @@ export default function ModerationSidebar() {
             type="button"
             aria-label="Close navigation menu"
             onClick={closeMobileMenu}
+            tabIndex={-1}
             className="fixed inset-0 z-[40] cursor-default bg-[#10164d]/25"
           />
         )}
@@ -187,6 +298,7 @@ export default function ModerationSidebar() {
         {/* Mobile Navigation Panel */}
 
         <aside
+          ref={mobileMenuRef}
           id="mobile-moderation-navigation"
           aria-label="Mobile moderation navigation"
           aria-hidden={!mobileMenuOpen}

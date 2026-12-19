@@ -108,6 +108,8 @@ export default function ReportsQueue() {
   // INFINITE SCROLL
   // ----------------------------------------------------------
 
+  const hasActiveSearch = search.trim().length > 0;
+
   const loadMore = useCallback(() => {
     if (
       reportsQuery.hasNextPage &&
@@ -134,9 +136,10 @@ export default function ReportsQueue() {
 
     if (!element) return;
 
-    // Stop automatic loading after a next-page error.
-    // The manual retry button remains available.
+    // Automatic loading is disabled during search.
+    // Users can manually load additional pages instead.
     if (
+      hasActiveSearch ||
       !reportsQuery.hasNextPage ||
       reportsQuery.isFetchingNextPage ||
       reportsQuery.isFetching ||
@@ -163,6 +166,7 @@ export default function ReportsQueue() {
     return () => observer.disconnect();
   }, [
     loadMore,
+    hasActiveSearch,
     reportsQuery.hasNextPage,
     reportsQuery.isFetchingNextPage,
     reportsQuery.isFetching,
@@ -452,6 +456,8 @@ export default function ReportsQueue() {
                 Keep the sentinel mounted even when search
                 returns no matching reports. This ensures
                 the observer can reconnect when search clears.
+
+                Automatic loading is disabled during search.
             ================================================= */}
 
             {!initialLoading && !initialError && (
@@ -461,6 +467,26 @@ export default function ReportsQueue() {
                 className="h-2 w-full"
               />
             )}
+
+            {/* MANUAL LOAD MORE DURING SEARCH */}
+
+            {hasActiveSearch &&
+              reportsQuery.hasNextPage &&
+              !initialLoading &&
+              !initialError &&
+              !reportsQuery.isFetchingNextPage &&
+              !reportsQuery.isFetchNextPageError && (
+                <div className="flex justify-center py-5">
+                  <button
+                    type="button"
+                    onClick={loadMore}
+                    disabled={reportsQuery.isFetching}
+                    className="inline-flex items-center justify-center gap-2 rounded-full border border-[#0866e8] bg-white px-6 py-3 text-[15px] font-semibold text-[#0866e8] transition-colors hover:bg-[#eaf2ff] disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    Load more reports
+                  </button>
+                </div>
+              )}
 
             {/* LOADING MORE */}
 
