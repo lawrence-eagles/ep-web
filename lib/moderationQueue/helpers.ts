@@ -3,7 +3,6 @@ import type { ModerationReport, ReportTargetType } from "@/types";
 import { FileText, MessageSquare, Users } from "lucide-react";
 
 import {
-  differenceInDays,
   differenceInHours,
   differenceInMinutes,
   differenceInSeconds,
@@ -106,20 +105,22 @@ export function getRelativeTime(dateString: string): string {
     return `${hours}h ago`;
   }
 
-  const days = differenceInDays(now, date);
+  // Calculate elapsed 24-hour periods instead of local-day periods.
+  const days = Math.floor(hours / 24);
 
   if (days < 7) {
     return `${days}d ago`;
   }
 
-  // Restore weeks before calculating months.
+  // Preserve weeks before calculating months.
   const weeks = Math.floor(days / 7);
 
   if (days < 30) {
     return `${weeks}w ago`;
   }
 
-  // Keep this condition to prevent 360–364 days from returning "0y ago".
+  // Preserve the 365-day boundary.
+  // This prevents 360–364 days from returning "0y ago".
   if (days < 365) {
     const months = Math.floor(days / 30);
     return `${months}mo ago`;

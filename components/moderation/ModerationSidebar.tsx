@@ -66,6 +66,16 @@ export default function ModerationSidebar() {
   const mobileMenuRef = useRef<HTMLElement | null>(null);
   const hamburgerButtonRef = useRef<HTMLButtonElement | null>(null);
 
+  // Tracks the current drawer state for the breakpoint listener.
+  const mobileMenuOpenRef = useRef(mobileMenuOpen);
+  mobileMenuOpenRef.current = mobileMenuOpen;
+
+  // Tracks whether the drawer has actually been opened.
+  const hasOpenedDrawerRef = useRef(false);
+
+  // Prevents focus restoration when the viewport enters desktop mode.
+  const skipFocusRestoreRef = useRef(false);
+
   // ----------------------------------------------------------
   // ACTIVE ROUTE DETECTION
   // ----------------------------------------------------------
@@ -85,6 +95,37 @@ export default function ModerationSidebar() {
   const closeMobileMenu = () => {
     setMobileMenuOpen(false);
   };
+
+  // ----------------------------------------------------------
+  // CLOSE MOBILE DRAWER WHEN ENTERING DESKTOP BREAKPOINT
+  // ----------------------------------------------------------
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia("(min-width: 768px)");
+
+    const handleBreakpointChange = (event: MediaQueryListEvent) => {
+      if (event.matches) {
+        // Do not restore focus to the hamburger button because
+        // it becomes hidden at the desktop breakpoint.
+        if (mobileMenuOpenRef.current) {
+          skipFocusRestoreRef.current = true;
+        }
+
+        setMobileMenuOpen(false);
+      }
+    };
+
+    // Handle the case where the component mounts at desktop width.
+    if (mediaQuery.matches) {
+      setMobileMenuOpen(false);
+    }
+
+    mediaQuery.addEventListener("change", handleBreakpointChange);
+
+    return () => {
+      mediaQuery.removeEventListener("change", handleBreakpointChange);
+    };
+  }, []);
 
   // ----------------------------------------------------------
   // MOBILE DRAWER FOCUS MANAGEMENT
@@ -186,9 +227,25 @@ export default function ModerationSidebar() {
   // ----------------------------------------------------------
 
   useEffect(() => {
-    if (mobileMenuOpen) return;
+    if (mobileMenuOpen) {
+      // Remember that the drawer was genuinely opened.
+      hasOpenedDrawerRef.current = true;
+      return;
+    }
 
-    // Restore focus to the hamburger button after closing.
+    // Do not move focus on initial mount.
+    if (!hasOpenedDrawerRef.current) return;
+
+    // Reset the opened state after a genuine close.
+    hasOpenedDrawerRef.current = false;
+
+    // Skip focus restoration when transitioning to desktop.
+    if (skipFocusRestoreRef.current) {
+      skipFocusRestoreRef.current = false;
+      return;
+    }
+
+    // Restore focus after closing the mobile drawer.
     hamburgerButtonRef.current?.focus();
   }, [mobileMenuOpen]);
 
