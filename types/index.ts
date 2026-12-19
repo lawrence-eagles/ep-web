@@ -1,5 +1,9 @@
 import { type LucideIcon } from "lucide-react";
 
+// ============================================================
+// Terms of Service & Privacy Policy Types
+// ============================================================
+
 export type ContentBlock =
   | {
       type: "paragraph";
@@ -41,3 +45,80 @@ export type PolicySection = {
   icon: LucideIcon;
   blocks: PrivacyContentBlock[];
 };
+
+// ============================================================
+// Moderation Types
+// ============================================================
+
+export type ReportStatus = "pending" | "in_review" | "resolved" | "dismissed";
+
+export type ReportTargetType = "post" | "comment" | "user";
+
+interface ReportTargetSnapshot {
+  title?: string | null;
+  description?: string | null;
+  content?: string | null;
+  imageUrl?: string | null;
+  image?: string | null;
+  url?: string | null;
+  name?: string | null;
+  username?: string | null;
+  email?: string | null;
+  avatar?: string | null;
+  [key: string]: unknown;
+}
+
+export interface ModerationReport {
+  id: string;
+  reporterId: string;
+  targetType: ReportTargetType;
+  targetId: string;
+  reason: string;
+  details: string | null;
+  targetSnapshot: ReportTargetSnapshot | null;
+  status: ReportStatus;
+  reviewedBy: string | null;
+  reviewedAt: string | null;
+  resolvedAt: string | null;
+  resolutionNotes: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface ReportsPagination {
+  limit: number;
+  returned: number;
+  hasMore: boolean;
+  nextCursor: string | null;
+}
+
+export interface ReportsResponse {
+  reports: ModerationReport[];
+  pagination: ReportsPagination;
+}
+
+export interface ReportsPageParam {
+  cursor?: string;
+}
+
+// ============================================================
+// FILTER CONFIGURATION
+// ============================================================
+
+export const statusFilters = [
+  { label: "All", value: "all" },
+  { label: "Pending", value: "pending" },
+  { label: "In Review", value: "in_review" },
+  { label: "Resolved", value: "resolved" },
+  { label: "Dismissed", value: "dismissed" },
+] as const;
+
+export const targetTypeOptions = [
+  { label: "All Types", value: "all" },
+  { label: "Posts", value: "post" },
+  { label: "Comments", value: "comment" },
+  { label: "Users", value: "user" },
+] as const;
+
+export type StatusFilter = (typeof statusFilters)[number]["value"];
+export type TargetFilter = (typeof targetTypeOptions)[number]["value"];
