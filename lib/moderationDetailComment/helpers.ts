@@ -1,0 +1,124 @@
+import type { ReportDetailsResponse, ReportStatus } from "@/types";
+
+interface UpdateReportResponse {
+  message: string;
+  report: Report;
+}
+
+interface DeleteCommentResponse {
+  success: boolean;
+  message: string;
+  deletedCommentCount: number;
+  resolvedReportCount: number;
+}
+
+interface ApiError {
+  error?: string;
+  message?: string;
+}
+
+// ============================================================
+// API CONFIGURATION
+// ============================================================
+
+const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(
+  /\/+$/,
+  "",
+);
+
+// ============================================================
+// API HELPER
+// ============================================================
+
+async function apiRequest<T>(
+  endpoint: string,
+  options: RequestInit = {},
+): Promise<T> {
+  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+    ...options,
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+      ...(options.body ? { "Content-Type": "application/json" } : {}),
+      ...options.headers,
+    },
+    cache: "no-store",
+  });
+
+  const data = await response.json().catch(() => null);
+
+  if (!response.ok) {
+    const errorData = data as ApiError | null;
+
+    throw new Error(
+      errorData?.error ||
+        errorData?.message ||
+        `Request failed with status ${response.status}`,
+    );
+  }
+
+  if (data === null) {
+    throw new Error("The server returned an invalid response.");
+  }
+
+  return data as T;
+}
+
+// ============================================================
+// FETCH REPORT DETAILS
+// ============================================================
+
+export async function getModerationReport(
+  reportId: string,
+  signal?: AbortSignal,
+): Promise<ReportDetailsResponse> {
+  return apiRequest<ReportDetailsResponse>(
+    `/api/v1/moderation/reports/${encodeURIComponent(reportId)}`,
+    { signal },
+  );
+}
+
+// ============================================================
+// UPDATE REPORT STATUS
+// ============================================================
+
+export async function updateModerationReport({
+  reportId,
+  status,
+}: {
+  reportId: string;
+  status: Exclude<ReportStatus, "pending">;
+}): Promise<UpdateReportResponse> {
+  return apiRequest<UpdateReportResponse>(
+    `/api/v1/moderation/reports/${encodeURIComponent(reportId)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ status }),
+    },
+  );
+}
+
+// ============================================================
+// DELETE MODERATED COMMENT
+// ============================================================
+
+export async function deleteModeratedComment({
+  commentId,
+  reportId,
+  reason,
+}: {
+  commentId: string;
+  reportId: string;
+  reason: string;
+}): Promise<DeleteCommentResponse> {
+  return apiRequest<DeleteCommentResponse>(
+    `/api/v1/moderation/comments/${encodeURIComponent(commentId)}`,
+    {
+      method: "DELETE",
+      body: JSON.stringify({
+        reason,
+        reportId,
+      }),
+    },
+  );
+}
