@@ -1,12 +1,11 @@
 "use client";
 
+import type { ToastState, ReportStatus } from "@/types";
 import { useEffect, useMemo, useState } from "react";
 
 import Image from "next/image";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import {
   AlertCircle,
@@ -27,340 +26,20 @@ import {
 
 import ModerationSidebar from "@/components/moderation/ModerationSidebar";
 import ModerationHeader from "@/components/moderation/ModerationHeader";
+import StatusBadge from "@/components/moderation/modderationDetailComment/StatusBadge";
+import Toast from "@/components/moderation/modderationDetailComment/Toast";
+import ReportLoading from "@/components/moderation/modderationDetailComment/ReportLoading";
+import ReportError from "@/components/moderation/modderationDetailComment/ReportError";
+import DeleteCommentDialog from "@/components/moderation/modderationDetailComment/DeleteCommentDialog";
 
-// TYPES
+import { useFetchModerationDetailComment } from "@/hooks/useFetchModerationDetailComment";
+import { useUpdateModerationDetailComment } from "@/hooks/useUpdateModerationDetailComment";
+import { useDeleteModerationDetailComment } from "@/hooks/useDeleteModerationDetailComment";
 
-interface ToastState {
-  type: "success" | "error";
-  message: string;
-}
-
-const REPORT_QUERY_STALE_TIME = 30 * 1000;
-const REPORT_QUERY_GC_TIME = 5 * 60 * 1000;
-
-// ============================================================
-// HELPERS
-// ============================================================
-
-function formatDate(date?: string | null): string {
-  if (!date) return "Date unavailable";
-
-  const parsedDate = new Date(date);
-
-  if (Number.isNaN(parsedDate.getTime())) {
-    return "Date unavailable";
-  }
-
-  return new Intl.DateTimeFormat("en", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(parsedDate);
-}
-
-function formatRelativeDate(date?: string | null): string {
-  if (!date) return "Date unavailable";
-
-  const parsedDate = new Date(date);
-
-  if (Number.isNaN(parsedDate.getTime())) {
-    return "Date unavailable";
-  }
-
-  const seconds = Math.max(
-    0,
-    Math.floor((Date.now() - parsedDate.getTime()) / 1000),
-  );
-
-  if (seconds < 60) return "Just now";
-
-  const minutes = Math.floor(seconds / 60);
-
-  if (minutes < 60) {
-    return `${minutes} ${minutes === 1 ? "minute" : "minutes"} ago`;
-  }
-
-  const hours = Math.floor(minutes / 60);
-
-  if (hours < 24) {
-    return `${hours} ${hours === 1 ? "hour" : "hours"} ago`;
-  }
-
-  const days = Math.floor(hours / 24);
-
-  if (days < 30) {
-    return `${days} ${days === 1 ? "day" : "days"} ago`;
-  }
-
-  return parsedDate.toLocaleDateString("en", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
-}
-
-function getStatusLabel(status: ReportStatus): string {
-  const labels: Record<ReportStatus, string> = {
-    pending: "Pending",
-    in_review: "In Review",
-    resolved: "Resolved",
-    dismissed: "Dismissed",
-  };
-
-  return labels[status] ?? status;
-}
-
-function getStatusClasses(status: ReportStatus): string {
-  const classes: Record<ReportStatus, string> = {
-    pending: "bg-[#fff0c2] text-[#b45309]",
-    in_review: "bg-[#dceaff] text-[#0866e8]",
-    resolved: "bg-[#dcfce7] text-[#15803d]",
-    dismissed: "bg-[#f1f3f8] text-[#64748b]",
-  };
-
-  return classes[status] ?? "bg-gray-100 text-gray-700";
-}
-
-// ============================================================
-// STATUS BADGE
-// ============================================================
-
-function StatusBadge({ status }: { status: ReportStatus }) {
-  return (
-    <span
-      className={`inline-flex items-center rounded-full px-3 py-1.5 text-sm font-semibold ${getStatusClasses(status)}`}
-    >
-      {getStatusLabel(status)}
-    </span>
-  );
-}
-
-// ============================================================
-// TOAST NOTIFICATION
-// ============================================================
-
-function Toast({ toast, onClose }: { toast: ToastState; onClose: () => void }) {
-  const isSuccess = toast.type === "success";
-
-  return (
-    <div
-      role={isSuccess ? "status" : "alert"}
-      aria-live={isSuccess ? "polite" : "assertive"}
-      className={`fixed top-5 right-5 z-[100] flex w-[calc(100%-40px)] max-w-[420px] items-start gap-3 rounded-xl border bg-white p-4 shadow-xl ${
-        isSuccess ? "border-[#bbf7d0]" : "border-[#fecaca]"
-      }`}
-    >
-      <div
-        className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
-          isSuccess
-            ? "bg-[#dcfce7] text-[#15803d]"
-            : "bg-[#fee2e2] text-[#dc2626]"
-        }`}
-      >
-        {isSuccess ? <CheckCircle2 size={20} /> : <AlertCircle size={20} />}
-      </div>
-
-      <div className="min-w-0 flex-1 pt-1">
-        <p
-          className={`text-sm font-semibold ${
-            isSuccess ? "text-[#15803d]" : "text-[#dc2626]"
-          }`}
-        >
-          {isSuccess ? "Success" : "Something went wrong"}
-        </p>
-
-        <p className="mt-1 text-sm leading-5 text-[#475569]">{toast.message}</p>
-      </div>
-
-      <button
-        type="button"
-        onClick={onClose}
-        aria-label="Close notification"
-        className="rounded-lg p-1 text-[#64748b] transition-colors hover:bg-[#f1f5f9]"
-      >
-        <X size={19} />
-      </button>
-    </div>
-  );
-}
-
-// ============================================================
-// LOADING STATE
-// ============================================================
-
-function ReportLoading() {
-  return (
-    <div
-      className="flex min-h-[450px] flex-col items-center justify-center rounded-2xl border border-[#e6eaf3] bg-white"
-      role="status"
-      aria-live="polite"
-    >
-      <LoaderCircle size={42} className="animate-spin text-[#0866e8]" />
-
-      <p className="mt-5 text-base font-semibold text-[#10164d]">
-        Loading report details
-      </p>
-
-      <p className="mt-2 text-sm text-[#64748b]">
-        Please wait while we retrieve the report.
-      </p>
-    </div>
-  );
-}
-
-// ============================================================
-// ERROR STATE
-// ============================================================
-
-function ReportError({
-  message,
-  onRetry,
-  isRetrying,
-}: {
-  message: string;
-  onRetry: () => void;
-  isRetrying: boolean;
-}) {
-  return (
-    <div className="flex min-h-[450px] flex-col items-center justify-center rounded-2xl border border-[#e6eaf3] bg-white px-6 text-center">
-      <div className="flex h-16 w-16 items-center justify-center rounded-full bg-[#fee2e2] text-[#dc2626]">
-        <AlertCircle size={32} />
-      </div>
-
-      <h2 className="mt-5 text-xl font-bold text-[#10164d]">
-        Unable to load report
-      </h2>
-
-      <p className="mt-2 max-w-md text-sm leading-6 text-[#64748b]">
-        {message}
-      </p>
-
-      <button
-        type="button"
-        onClick={onRetry}
-        disabled={isRetrying}
-        className="mt-6 inline-flex items-center gap-2 rounded-xl bg-[#0866e8] px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#0757c9] disabled:cursor-not-allowed disabled:opacity-60"
-      >
-        {isRetrying ? (
-          <LoaderCircle size={17} className="animate-spin" />
-        ) : (
-          <RefreshCw size={17} />
-        )}
-        Try again
-      </button>
-    </div>
-  );
-}
-
-// ============================================================
-// DELETE COMMENT CONFIRMATION DIALOG
-// ============================================================
-
-function DeleteCommentDialog({
-  open,
-  reason,
-  onReasonChange,
-  onConfirm,
-  onCancel,
-  isDeleting,
-}: {
-  open: boolean;
-  reason: string;
-  onReasonChange: (value: string) => void;
-  onConfirm: () => void;
-  onCancel: () => void;
-  isDeleting: boolean;
-}) {
-  if (!open) return null;
-
-  const isValid = reason.trim().length >= 3;
-
-  return (
-    <div
-      className="fixed inset-0 z-[90] flex items-center justify-center bg-[#10164d]/45 p-4 backdrop-blur-[2px]"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !isDeleting) {
-          onCancel();
-        }
-      }}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="delete-comment-title"
-        className="w-full max-w-[480px] rounded-2xl border border-[#e6eaf3] bg-white p-6 shadow-2xl"
-      >
-        <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#fee2e2] text-[#dc2626]">
-          <Trash2 size={23} />
-        </div>
-
-        <h2
-          id="delete-comment-title"
-          className="mt-5 text-xl font-bold text-[#10164d]"
-        >
-          Delete this comment?
-        </h2>
-
-        <p className="mt-2 text-sm leading-6 text-[#64748b]">
-          This action will soft-delete the reported comment and all its replies.
-          The associated reports will also be resolved.
-        </p>
-
-        <div className="mt-5">
-          <label
-            htmlFor="deletion-reason"
-            className="mb-2 block text-sm font-semibold text-[#10164d]"
-          >
-            Reason for deletion
-            <span className="ml-1 text-[#dc2626]">*</span>
-          </label>
-
-          <textarea
-            id="deletion-reason"
-            value={reason}
-            onChange={(event) => onReasonChange(event.target.value)}
-            placeholder="Explain why this comment is being removed..."
-            maxLength={2000}
-            rows={4}
-            disabled={isDeleting}
-            className="w-full resize-y rounded-xl border border-[#dce3ef] bg-white px-4 py-3 text-sm text-[#10164d] outline-none transition-colors placeholder:text-[#94a3b8] focus:border-[#0866e8] focus:ring-2 focus:ring-[#0866e8]/10 disabled:bg-[#f8fafc]"
-          />
-
-          <div className="mt-1 flex items-center justify-between">
-            <p className="text-xs text-[#64748b]">Minimum 3 characters.</p>
-
-            <p className="text-xs text-[#94a3b8]">{reason.length}/2000</p>
-          </div>
-        </div>
-
-        <div className="mt-7 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-          <button
-            type="button"
-            onClick={onCancel}
-            disabled={isDeleting}
-            className="rounded-xl border border-[#dce3ef] px-5 py-3 text-sm font-semibold text-[#10164d] transition-colors hover:bg-[#f1f5f9] disabled:opacity-50"
-          >
-            Cancel
-          </button>
-
-          <button
-            type="button"
-            onClick={onConfirm}
-            disabled={!isValid || isDeleting}
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#dc2626] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#b91c1c] disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {isDeleting ? (
-              <LoaderCircle size={17} className="animate-spin" />
-            ) : (
-              <Trash2 size={17} />
-            )}
-
-            {isDeleting ? "Deleting..." : "Delete comment"}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
+import {
+  formatDate,
+  formatRelativeDate,
+} from "@/lib/moderationDetailComment/helpers";
 
 // ============================================================
 // MAIN COMPONENT
@@ -376,12 +55,6 @@ export default function CommentDetail() {
   const reportId = Array.isArray(params.reportsId)
     ? params.reportsId[0]
     : params.reportsId;
-
-  // ----------------------------------------------------------
-  // REACT QUERY
-  // ----------------------------------------------------------
-
-  const queryClient = useQueryClient();
 
   // ----------------------------------------------------------
   // LOCAL STATE
@@ -412,21 +85,7 @@ export default function CommentDetail() {
   // ----------------------------------------------------------
 
   const { data, isPending, isError, error, isFetching, isRefetching, refetch } =
-    useQuery({
-      queryKey: ["moderation", "report", reportId],
-
-      queryFn: ({ signal }) => getModerationReport(reportId, signal),
-
-      enabled: Boolean(reportId),
-
-      staleTime: REPORT_QUERY_STALE_TIME,
-
-      gcTime: REPORT_QUERY_GC_TIME,
-
-      retry: 1,
-
-      refetchOnWindowFocus: true,
-    });
+    useFetchModerationDetailComment(reportId);
 
   // ----------------------------------------------------------
   // REPORT DATA
@@ -459,97 +118,21 @@ export default function CommentDetail() {
   // UPDATE REPORT STATUS MUTATION
   // ----------------------------------------------------------
 
-  const updateReportMutation = useMutation({
-    mutationFn: updateModerationReport,
-
-    onSuccess: async (response) => {
-      // Update the cached report immediately.
-      queryClient.setQueryData<ReportDetailsResponse>(
-        ["moderation", "report", reportId],
-        (previous) =>
-          previous
-            ? {
-                ...previous,
-                report: response.report,
-              }
-            : previous,
-      );
-
-      // Invalidate moderation report queries.
-      await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: ["moderation", "reports"],
-        }),
-
-        queryClient.invalidateQueries({
-          queryKey: ["moderation", "report", reportId],
-        }),
-      ]);
-
-      setToast({
-        type: "success",
-        message: response.message || "Report status updated successfully.",
-      });
-    },
-
-    onError: (error: Error) => {
-      setToast({
-        type: "error",
-        message: error.message || "Unable to update report status.",
-      });
-    },
-  });
+  const updateReportMutation = useUpdateModerationDetailComment(
+    reportId,
+    setToast,
+  );
 
   // ----------------------------------------------------------
   // DELETE COMMENT MUTATION
   // ----------------------------------------------------------
 
-  const deleteCommentMutation = useMutation({
-    mutationFn: deleteModeratedComment,
-
-    onSuccess: async (response) => {
-      setDeleteDialogOpen(false);
-
-      setDeletionReason("");
-
-      // Update the detail cache immediately.
-      queryClient.setQueryData<ReportDetailsResponse>(
-        ["moderation", "report", reportId],
-        (previous) =>
-          previous
-            ? {
-                ...previous,
-                report: {
-                  ...previous.report,
-                  status: "resolved",
-                  resolvedAt: new Date().toISOString(),
-                },
-                targetAvailable: false,
-                target: null,
-              }
-            : previous,
-      );
-
-      // Invalidate all affected moderation caches.
-      await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: ["moderation"],
-        }),
-      ]);
-
-      setToast({
-        type: "success",
-        message: `${response.message} ${response.deletedCommentCount} comment(s) removed and ${response.resolvedReportCount} report(s) resolved.`,
-      });
-    },
-
-    onError: (error: Error) => {
-      setToast({
-        type: "error",
-        message: error.message || "Unable to delete comment.",
-      });
-    },
-  });
+  const deleteCommentMutation = useDeleteModerationDetailComment(
+    reportId,
+    setToast,
+    setDeleteDialogOpen,
+    setDeletionReason,
+  );
 
   // ----------------------------------------------------------
   // UPDATE REPORT HANDLER

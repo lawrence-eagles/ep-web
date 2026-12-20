@@ -188,3 +188,8 @@ export interface ReportDetailsResponse {
   targetAvailable: boolean;
   message: string;
 }
+
+export interface ToastState {
+  type: "success" | "error";
+  message: string;
+}
