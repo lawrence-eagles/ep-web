@@ -50,44 +50,54 @@ https://simpleicons.org/
  -->
 
 <!--
-The code above is my moderation/reports/page.tsx code. Update the code to implement the UI of the image i uploaded.
+The code above is my moderation/reports/[reportsId]/comment/page.tsx code. Update the code to implement the UI of the image i uploaded.
 
 Note I am using Vinext.
 1. Use Tailwind CSS 4
 2. Use lucide react
-3. The logo image is here: /eaglespress-web-logo.png use it
-4. handle caching
-5. Use Nextjs Link
-6. Use Nextjs Image
-7. When the view button in each list item is clicked it should link to /modration/reports/[reportsId]
-8. use react query 5
-9. use infinite scroll
-10. the sidebar menu items should correctly highlight the active menu item
-11. Handle loading state
-12. Handle Error
-13. Handle when the list is empty
-14. To get the list of items call my moderationQueue controller below:
+3. handle caching
+4. Use Nextjs Link
+5. Use Nextjs Image
+6. use react query 5
+7. Handle loading state
+8. Handle Error
+9.  I have created the sidebar component already. Below is sidebar component:
+
+
+import it like this and use it: "@/components/moderation/ModerationSidebar"
+
+10. I have created the header component already. Below is the header component:
+
+
+import it like this and use it: import ModerationHeader from "@/components/moderation/ModerationHeader"
+
+11. You can get the Report details data for this page by calling my getModerationReportController controller below:
 
 
 
-the endpoint is: /api/v1/moderation/reports
+Note I am linking from my moderation queue page to this moderation/reports/[reportsId]/comment/page.tsx page like this:
 
-15. Make the sidebar a reusable component so that i can reuse it in other pages
+<Link
+    href={`/moderation/reports/${encodeURIComponent(report.id)}/${encodeURIComponent(report.targetType)}`}
+    aria-label={`View report ${report.id}`}
+  >
+  View
+</Link>
 
-16. The sidebar menu items should link as follows:
-a. Analytics links to /moderation/analytics
-b. Banned Users links to /moderation/banned-users
-c. History links to /moderation/history
-d. Moderators links to /moderation/moderators
-e. Moderation links to /moderation/reports
-f. Dashboard linkst to /moderation
+12. When any of these buttons are clicked: "Mark as in Review", "Resolve Report", or "Dismiss Report", call my updateModerationReportController controller below --- set the appropraite status:
 
-return a complete production ready moderation/reports/page.tsx code. do not omit or miss anything.
+
+
+13. When the Delete Comment Button is clicked, call the deleteModeratedCommentController controller below:
+
+
+
+14. A toast should be shown when an action is successful or fails.
+
+
+return a complete production ready moderation/reports/[reportsId]/comment/page.tsx code. do not omit or miss anything.
  -->
 
  <!-- 
- update the image i uploaded as follows:
-1. add History link item to the link items in the sidebar
-2. add Moderators link item to the link items in the side bar
-return the updated image.
+Before a user deletes a comment a modal should be shown for the user to confirm delete or cancel action.
   -->
