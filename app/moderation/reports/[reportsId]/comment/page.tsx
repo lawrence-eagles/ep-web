@@ -1,7 +1,7 @@
 "use client";
 
-import type { ToastState, ReportStatus } from "@/types";
-import { useEffect, useMemo, useState } from "react";
+import type { Dispatch, SetStateAction } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import Image from "next/image";
 import Link from "next/link";
@@ -23,6 +23,8 @@ import {
   UserRound,
   X,
 } from "lucide-react";
+
+import type { ToastState, ReportStatus } from "@/types";
 
 import ModerationSidebar from "@/components/moderation/ModerationSidebar";
 import ModerationHeader from "@/components/moderation/ModerationHeader";
@@ -65,6 +67,14 @@ export default function CommentDetail() {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
 
   const [deletionReason, setDeletionReason] = useState("");
+
+  const [deletionSucceeded, setDeletionSucceeded] = useState(false);
+
+  // Keep the current dialog state available to the wrapped setter.
+  const deleteDialogOpenRef = useRef(false);
+
+  // Stable page-level focus destination after successful deletion.
+  const pageHeadingRef = useRef<HTMLHeadingElement>(null);
 
   // ----------------------------------------------------------
   // TOAST AUTO DISMISS
@@ -124,15 +134,82 @@ export default function CommentDetail() {
   );
 
   // ----------------------------------------------------------
+  // DELETE COMMENT MUTATION DIALOG SETTER
+  // ----------------------------------------------------------
+
+  /*
+   * The delete mutation hook receives this wrapped setter instead
+   * of the raw setDeleteDialogOpen function.
+   *
+   * When the hook requests a successful close, mark deletion as
+   * successful first. The dialog remains mounted until the success
+   * state has been committed and the mutation is no longer pending.
+   *
+   * This gives DeleteCommentDialog time to receive the updated
+   * deletionSucceeded prop before its focus-restoration cleanup runs.
+   */
+
+  const handleMutationDialogOpenChange: Dispatch<SetStateAction<boolean>> =
+    useCallback((nextOpen) => {
+      const resolvedOpen =
+        typeof nextOpen === "function"
+          ? nextOpen(deleteDialogOpenRef.current)
+          : nextOpen;
+
+      deleteDialogOpenRef.current = resolvedOpen;
+
+      if (!resolvedOpen) {
+        setDeletionSucceeded(true);
+        return;
+      }
+
+      setDeleteDialogOpen(true);
+    }, []);
+
+  // ----------------------------------------------------------
   // DELETE COMMENT MUTATION
   // ----------------------------------------------------------
 
   const deleteCommentMutation = useDeleteModerationDetailComment(
     reportId,
     setToast,
-    setDeleteDialogOpen,
+    handleMutationDialogOpenChange,
     setDeletionReason,
   );
+
+  // ----------------------------------------------------------
+  // DELETE COMMENT DIALOG STATE HANDLERS
+  // ----------------------------------------------------------
+
+  const handleOpenDeleteDialog = useCallback(() => {
+    setDeletionSucceeded(false);
+    setDeletionReason("");
+
+    deleteDialogOpenRef.current = true;
+    setDeleteDialogOpen(true);
+  }, []);
+
+  const handleCancelDeleteDialog = useCallback(() => {
+    if (deleteCommentMutation.isPending) return;
+
+    deleteDialogOpenRef.current = false;
+    setDeleteDialogOpen(false);
+    setDeletionReason("");
+    setDeletionSucceeded(false);
+  }, [deleteCommentMutation.isPending]);
+
+  // ----------------------------------------------------------
+  // CLOSE DIALOG AFTER SUCCESSFUL DELETION
+  // ----------------------------------------------------------
+
+  useEffect(() => {
+    if (!deletionSucceeded || deleteCommentMutation.isPending) {
+      return;
+    }
+
+    deleteDialogOpenRef.current = false;
+    setDeleteDialogOpen(false);
+  }, [deletionSucceeded, deleteCommentMutation.isPending]);
 
   // ----------------------------------------------------------
   // UPDATE REPORT HANDLER
@@ -249,7 +326,11 @@ export default function CommentDetail() {
           {/* PAGE TITLE */}
 
           <div className="mb-5 mt-4 flex flex-wrap items-center justify-between gap-3">
-            <h1 className="text-[38px] leading-tight font-bold tracking-tight text-[#10164d] max-sm:text-[30px]">
+            <h1
+              ref={pageHeadingRef}
+              tabIndex={-1}
+              className="text-[38px] leading-tight font-bold tracking-tight text-[#10164d] outline-none max-sm:text-[30px]"
+            >
               Report Details
             </h1>
 
@@ -397,7 +478,7 @@ export default function CommentDetail() {
                       </div>
 
                       <div>
-                        <p className="text-[21px] font-medium capitalize text-[#10164d]">
+                        <p className="text-[21px] font-medium text-[#10164d] capitalize">
                           {report.targetType}
                         </p>
 
@@ -702,7 +783,7 @@ export default function CommentDetail() {
 
                   <button
                     type="button"
-                    onClick={() => setDeleteDialogOpen(true)}
+                    onClick={handleOpenDeleteDialog}
                     disabled={
                       isActionPending ||
                       !data.targetAvailable ||
@@ -756,13 +837,10 @@ export default function CommentDetail() {
         reason={deletionReason}
         onReasonChange={setDeletionReason}
         onConfirm={handleDeleteComment}
-        onCancel={() => {
-          if (!deleteCommentMutation.isPending) {
-            setDeleteDialogOpen(false);
-            setDeletionReason("");
-          }
-        }}
+        onCancel={handleCancelDeleteDialog}
         isDeleting={deleteCommentMutation.isPending}
+        deletionSucceeded={deletionSucceeded}
+        fallbackFocusRef={pageHeadingRef}
       />
     </div>
   );

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import type { RefObject } from "react";
 import { LoaderCircle, Trash2 } from "lucide-react";
 
 // ============================================================
@@ -14,6 +15,8 @@ export default function DeleteCommentDialog({
   onConfirm,
   onCancel,
   isDeleting,
+  deletionSucceeded,
+  fallbackFocusRef,
 }: {
   open: boolean;
   reason: string;
@@ -21,20 +24,26 @@ export default function DeleteCommentDialog({
   onConfirm: () => void;
   onCancel: () => void;
   isDeleting: boolean;
+  deletionSucceeded: boolean;
+  fallbackFocusRef: RefObject<HTMLElement | null>;
 }) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
 
-  // Keep the latest callback and deletion state without
-  // restarting the focus or keyboard effects.
+  // Keep the latest callback and state without restarting
+  // the focus or keyboard effects.
   const onCancelRef = useRef(onCancel);
   const isDeletingRef = useRef(isDeleting);
+  const deletionSucceededRef = useRef(deletionSucceeded);
+  const fallbackFocusRefRef = useRef(fallbackFocusRef);
 
   useEffect(() => {
     onCancelRef.current = onCancel;
     isDeletingRef.current = isDeleting;
-  }, [onCancel, isDeleting]);
+    deletionSucceededRef.current = deletionSucceeded;
+    fallbackFocusRefRef.current = fallbackFocusRef;
+  }, [onCancel, isDeleting, deletionSucceeded, fallbackFocusRef]);
 
   // ============================================================
   // DIALOG OPEN/CLOSE FOCUS MANAGEMENT
@@ -54,10 +63,25 @@ export default function DeleteCommentDialog({
 
     // Restore focus when the dialog closes or unmounts.
     return () => {
-      const previousFocus = previousFocusRef.current;
+      if (deletionSucceededRef.current) {
+        // After successful deletion, the opener may have been
+        // removed or disabled. Always use the stable page fallback.
+        const fallbackElement = fallbackFocusRefRef.current.current;
 
-      if (previousFocus?.isConnected) {
-        previousFocus.focus();
+        if (fallbackElement?.isConnected) {
+          fallbackElement.focus();
+        }
+      } else {
+        // On cancellation or Escape, restore the original opener.
+        const previousFocus = previousFocusRef.current;
+
+        if (
+          previousFocus?.isConnected &&
+          !previousFocus.matches(":disabled") &&
+          previousFocus.getAttribute("aria-disabled") !== "true"
+        ) {
+          previousFocus.focus();
+        }
       }
 
       previousFocusRef.current = null;
