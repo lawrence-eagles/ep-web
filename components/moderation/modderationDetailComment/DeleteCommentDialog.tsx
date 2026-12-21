@@ -115,15 +115,33 @@ export default function DeleteCommentDialog({
 
         const firstElement = focusable[0];
         const lastElement = focusable[focusable.length - 1];
+        const activeElement = document.activeElement;
+
+        // Keep focus inside the dialog if it is on the dialog itself
+        // or outside its focusable controls.
+        if (
+          activeElement === dialog ||
+          !focusable.includes(activeElement as HTMLElement)
+        ) {
+          event.preventDefault();
+
+          if (event.shiftKey) {
+            lastElement.focus();
+          } else {
+            firstElement.focus();
+          }
+
+          return;
+        }
 
         // Shift + Tab on the first element moves to the last.
-        if (event.shiftKey && document.activeElement === firstElement) {
+        if (event.shiftKey && activeElement === firstElement) {
           event.preventDefault();
           lastElement.focus();
         }
 
         // Tab on the last element moves to the first.
-        else if (!event.shiftKey && document.activeElement === lastElement) {
+        else if (!event.shiftKey && activeElement === lastElement) {
           event.preventDefault();
           firstElement.focus();
         }
