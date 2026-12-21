@@ -1,4 +1,5 @@
 import type { ReportDetailsResponse, ReportStatus } from "@/types";
+import { formatDistanceToNow, format } from "date-fns";
 
 interface UpdateReportResponse {
   message: string;
@@ -136,10 +137,7 @@ export function formatDate(date?: string | null): string {
     return "Date unavailable";
   }
 
-  return new Intl.DateTimeFormat("en", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(parsedDate);
+  return format(parsedDate, "MMM d, yyyy 'at' h:mm a");
 }
 
 export function formatRelativeDate(date?: string | null): string {
@@ -151,29 +149,16 @@ export function formatRelativeDate(date?: string | null): string {
     return "Date unavailable";
   }
 
-  const seconds = Math.max(
-    0,
-    Math.floor((Date.now() - parsedDate.getTime()) / 1000),
-  );
+  if (parsedDate.getTime() > Date.now()) {
+    return "Just now";
+  }
+
+  const seconds = Math.floor((Date.now() - parsedDate.getTime()) / 1000);
 
   if (seconds < 60) return "Just now";
 
-  const minutes = Math.floor(seconds / 60);
-
-  if (minutes < 60) {
-    return `${minutes} ${minutes === 1 ? "minute" : "minutes"} ago`;
-  }
-
-  const hours = Math.floor(minutes / 60);
-
-  if (hours < 24) {
-    return `${hours} ${hours === 1 ? "hour" : "hours"} ago`;
-  }
-
-  const days = Math.floor(hours / 24);
-
-  if (days < 30) {
-    return `${days} ${days === 1 ? "day" : "days"} ago`;
+  if (seconds < 30 * 24 * 60 * 60) {
+    return formatDistanceToNow(parsedDate, { addSuffix: true });
   }
 
   return parsedDate.toLocaleDateString("en", {
