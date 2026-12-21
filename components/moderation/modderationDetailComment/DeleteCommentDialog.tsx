@@ -26,8 +26,18 @@ export default function DeleteCommentDialog({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
 
+  // Keep the latest callback and deletion state without
+  // restarting the focus or keyboard effects.
+  const onCancelRef = useRef(onCancel);
+  const isDeletingRef = useRef(isDeleting);
+
+  useEffect(() => {
+    onCancelRef.current = onCancel;
+    isDeletingRef.current = isDeleting;
+  }, [onCancel, isDeleting]);
+
   // ============================================================
-  // KEYBOARD FOCUS MANAGEMENT
+  // DIALOG OPEN/CLOSE FOCUS MANAGEMENT
   // ============================================================
 
   useEffect(() => {
@@ -39,10 +49,28 @@ export default function DeleteCommentDialog({
         ? document.activeElement
         : null;
 
-    // Move focus into the dialog.
+    // Move focus into the dialog only when it opens.
     textareaRef.current?.focus();
 
-    // Handle Escape and Tab navigation.
+    // Restore focus when the dialog closes or unmounts.
+    return () => {
+      const previousFocus = previousFocusRef.current;
+
+      if (previousFocus?.isConnected) {
+        previousFocus.focus();
+      }
+
+      previousFocusRef.current = null;
+    };
+  }, [open]);
+
+  // ============================================================
+  // KEYBOARD FOCUS MANAGEMENT
+  // ============================================================
+
+  useEffect(() => {
+    if (!open) return;
+
     const handleKeyDown = (event: KeyboardEvent) => {
       const dialog = dialogRef.current;
 
@@ -52,8 +80,8 @@ export default function DeleteCommentDialog({
       if (event.key === "Escape") {
         event.preventDefault();
 
-        if (!isDeleting) {
-          onCancel();
+        if (!isDeletingRef.current) {
+          onCancelRef.current();
         }
 
         return;
@@ -104,17 +132,10 @@ export default function DeleteCommentDialog({
 
     document.addEventListener("keydown", handleKeyDown);
 
-    // Restore focus when the dialog closes or unmounts.
     return () => {
       document.removeEventListener("keydown", handleKeyDown);
-
-      const previousFocus = previousFocusRef.current;
-
-      if (previousFocus?.isConnected) {
-        previousFocus.focus();
-      }
     };
-  }, [open, isDeleting, onCancel]);
+  }, [open]);
 
   if (!open) return null;
 
