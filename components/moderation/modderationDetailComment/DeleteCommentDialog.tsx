@@ -1,3 +1,6 @@
+"use client";
+
+import { useEffect, useRef } from "react";
 import { LoaderCircle, Trash2 } from "lucide-react";
 
 // ============================================================
@@ -19,6 +22,100 @@ export default function DeleteCommentDialog({
   onCancel: () => void;
   isDeleting: boolean;
 }) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+
+  // ============================================================
+  // KEYBOARD FOCUS MANAGEMENT
+  // ============================================================
+
+  useEffect(() => {
+    if (!open) return;
+
+    // Store the element that had focus before opening the dialog.
+    previousFocusRef.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+
+    // Move focus into the dialog.
+    textareaRef.current?.focus();
+
+    // Handle Escape and Tab navigation.
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const dialog = dialogRef.current;
+
+      if (!dialog) return;
+
+      // Prevent closing while deletion is pending.
+      if (event.key === "Escape") {
+        event.preventDefault();
+
+        if (!isDeleting) {
+          onCancel();
+        }
+
+        return;
+      }
+
+      // Keep keyboard focus inside the dialog.
+      if (event.key === "Tab") {
+        const focusableElements = dialog.querySelectorAll<HTMLElement>(
+          [
+            "button:not([disabled])",
+            "textarea:not([disabled])",
+            "input:not([disabled])",
+            "select:not([disabled])",
+            "a[href]",
+            '[tabindex]:not([tabindex="-1"])',
+          ].join(","),
+        );
+
+        const focusable = Array.from(focusableElements).filter(
+          (element) =>
+            element.getAttribute("aria-hidden") !== "true" &&
+            element.getAttribute("tabindex") !== "-1" &&
+            element.getClientRects().length > 0,
+        );
+
+        if (focusable.length === 0) {
+          event.preventDefault();
+          dialog.focus();
+          return;
+        }
+
+        const firstElement = focusable[0];
+        const lastElement = focusable[focusable.length - 1];
+
+        // Shift + Tab on the first element moves to the last.
+        if (event.shiftKey && document.activeElement === firstElement) {
+          event.preventDefault();
+          lastElement.focus();
+        }
+
+        // Tab on the last element moves to the first.
+        else if (!event.shiftKey && document.activeElement === lastElement) {
+          event.preventDefault();
+          firstElement.focus();
+        }
+      }
+    };
+
+    document.addEventListener("keydown", handleKeyDown);
+
+    // Restore focus when the dialog closes or unmounts.
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+
+      const previousFocus = previousFocusRef.current;
+
+      if (previousFocus?.isConnected) {
+        previousFocus.focus();
+      }
+    };
+  }, [open, isDeleting, onCancel]);
+
   if (!open) return null;
 
   const isValid = reason.trim().length >= 3;
@@ -33,9 +130,12 @@ export default function DeleteCommentDialog({
       }}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="delete-comment-title"
+        aria-describedby="delete-comment-description"
+        tabIndex={-1}
         className="w-full max-w-[480px] rounded-2xl border border-[#e6eaf3] bg-white p-6 shadow-2xl"
       >
         <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#fee2e2] text-[#dc2626]">
@@ -49,7 +149,10 @@ export default function DeleteCommentDialog({
           Delete this comment?
         </h2>
 
-        <p className="mt-2 text-sm leading-6 text-[#64748b]">
+        <p
+          id="delete-comment-description"
+          className="mt-2 text-sm leading-6 text-[#64748b]"
+        >
           This action will soft-delete the reported comment and all its replies.
           The associated reports will also be resolved.
         </p>
@@ -64,6 +167,7 @@ export default function DeleteCommentDialog({
           </label>
 
           <textarea
+            ref={textareaRef}
             id="deletion-reason"
             value={reason}
             onChange={(event) => onReasonChange(event.target.value)}
@@ -71,6 +175,8 @@ export default function DeleteCommentDialog({
             maxLength={2000}
             rows={4}
             disabled={isDeleting}
+            aria-required="true"
+            aria-invalid={reason.trim().length > 0 && !isValid}
             className="w-full resize-y rounded-xl border border-[#dce3ef] bg-white px-4 py-3 text-sm text-[#10164d] outline-none transition-colors placeholder:text-[#94a3b8] focus:border-[#0866e8] focus:ring-2 focus:ring-[#0866e8]/10 disabled:bg-[#f8fafc]"
           />
 

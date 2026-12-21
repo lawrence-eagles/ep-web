@@ -3,7 +3,7 @@ import { formatDistanceToNow, format } from "date-fns";
 
 interface UpdateReportResponse {
   message: string;
-  report: Report;
+  report: ReportDetailsResponse["report"];
 }
 
 interface DeleteCommentResponse {

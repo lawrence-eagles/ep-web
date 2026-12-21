@@ -131,7 +131,7 @@ export type TargetFilter = (typeof targetTypeOptions)[number]["value"];
 // MODERATION DETAIL COMMENT TYPES
 // ============================================================
 
-interface Report {
+export interface Report {
   id: string;
   targetType: string;
   targetId: string;
