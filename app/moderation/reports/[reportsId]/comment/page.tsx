@@ -143,7 +143,7 @@ export default function CommentDetail() {
    *
    * When the hook requests a successful close, mark deletion as
    * successful first. The dialog remains mounted until the success
-   * state has been committed and the mutation is no longer pending.
+   * state has been committed.
    *
    * This gives DeleteCommentDialog time to receive the updated
    * deletionSucceeded prop before its focus-restoration cleanup runs.
@@ -203,13 +203,26 @@ export default function CommentDetail() {
   // ----------------------------------------------------------
 
   useEffect(() => {
-    if (!deletionSucceeded || deleteCommentMutation.isPending) {
+    if (!deletionSucceeded) {
       return;
     }
 
+    /*
+     * Close immediately after successful deletion has been
+     * committed to React state.
+     *
+     * Do not wait for deleteCommentMutation.isPending to become
+     * false. The mutation may still be awaiting query invalidation
+     * or a background refetch.
+     *
+     * The dialog has already received deletionSucceeded=true
+     * in the preceding render, preserving its focus-restoration
+     * behavior before it is closed.
+     */
+
     deleteDialogOpenRef.current = false;
     setDeleteDialogOpen(false);
-  }, [deletionSucceeded, deleteCommentMutation.isPending]);
+  }, [deletionSucceeded]);
 
   // ----------------------------------------------------------
   // UPDATE REPORT HANDLER
