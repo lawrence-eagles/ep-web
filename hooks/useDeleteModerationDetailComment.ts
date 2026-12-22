@@ -36,17 +36,17 @@ export const useDeleteModerationDetailComment = (
             : previous,
       );
 
-      // Invalidate all affected moderation caches.
-      await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: ["moderation"],
-        }),
-      ]);
-
       setToast({
         type: "success",
         message: `${response.message} ${response.deletedCommentCount} comment(s) removed and ${response.resolvedReportCount} report(s) resolved.`,
       });
+
+      // Refetch failures surface through the query error state.
+      void Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: ["moderation"],
+        }),
+      ]).catch(() => undefined);
     },
 
     onError: (error: Error) => {
