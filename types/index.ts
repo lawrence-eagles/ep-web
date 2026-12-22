@@ -193,3 +193,60 @@ export interface ToastState {
   type: "success" | "error";
   message: string;
 }
+
+// ============================================================
+// MODERATION DETAIL USER TYPES
+// ============================================================
+
+type ReportReason =
+  | "spam"
+  | "harassment"
+  | "hate_speech"
+  | "inappropriate_content"
+  | "violence"
+  | "misinformation"
+  | "impersonation"
+  | "other"
+  | string;
+
+export interface ModerationReportUser {
+  id: string;
+  targetId: string;
+  targetType: string;
+  reason: ReportReason;
+  details?: string | null;
+  description?: string | null;
+  additionalDetails?: string | null;
+  status: ReportStatus;
+  createdAt?: string | Date | null;
+  updatedAt?: string | Date | null;
+  reviewedAt?: string | Date | null;
+  resolvedAt?: string | Date | null;
+  resolutionNotes?: string | null;
+  reviewedBy?: string | null;
+}
+
+export interface ReportedUser {
+  id: string;
+  name: string | null;
+  email: string;
+  image: string | null;
+}
+
+export interface ReportDetailsResponseUser {
+  report: ModerationReportUser;
+  target: {
+    type: "user";
+    data: ReportedUser;
+  } | null;
+  targetAvailable: boolean;
+  message?: string;
+}
+
+export type ToastTypeUser = "success" | "error";
+
+export interface ToastStateUser {
+  id: number;
+  type: ToastTypeUser;
+  message: string;
+}
