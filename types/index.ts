@@ -52,6 +52,10 @@ export type PolicySection = {
 
 export type ReportStatus = "pending" | "in_review" | "resolved" | "dismissed";
 
+// ============================================================
+// Moderation QUEUE Types
+// ============================================================
+
 export type ReportTargetType = "post" | "comment" | "user";
 
 interface ReportTargetSnapshot {
@@ -122,3 +126,70 @@ export const targetTypeOptions = [
 
 export type StatusFilter = (typeof statusFilters)[number]["value"];
 export type TargetFilter = (typeof targetTypeOptions)[number]["value"];
+
+// ============================================================
+// MODERATION DETAIL COMMENT TYPES
+// ============================================================
+
+export interface Report {
+  id: string;
+  targetType: string;
+  targetId: string;
+  status: ReportStatus;
+  reason: string;
+  details?: string | null;
+  description?: string | null;
+  additionalDetails?: string | null;
+  resolutionNotes?: string | null;
+  createdAt: string;
+  updatedAt?: string;
+  reviewedAt?: string | null;
+  resolvedAt?: string | null;
+  reporterId?: string | null;
+}
+
+interface CommentAuthor {
+  id: string;
+  name: string;
+  email: string;
+  image?: string | null;
+}
+
+interface CommentData {
+  id: string;
+  content: string;
+  parentId?: string | null;
+  userId?: string | null;
+  postId: string;
+  isDeleted?: boolean;
+  createdAt?: string;
+}
+
+interface PostData {
+  id: string;
+  title: string;
+  slug?: string;
+  description?: string | null;
+  imageUrl?: string | null;
+  url?: string | null;
+}
+
+interface CommentTarget {
+  type: "comment";
+  data: CommentData;
+  isReply: boolean;
+  author: CommentAuthor | null;
+  post: PostData | null;
+}
+
+export interface ReportDetailsResponse {
+  report: Report;
+  target: CommentTarget | null;
+  targetAvailable: boolean;
+  message: string;
+}
+
+export interface ToastState {
+  type: "success" | "error";
+  message: string;
+}

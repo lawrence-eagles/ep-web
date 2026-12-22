@@ -61,7 +61,7 @@ export default function ReportCard({ report }: { report: ModerationReport }) {
         {/* View Button */}
         <div className="shrink-0">
           <Link
-            href={`/moderation/reports/${encodeURIComponent(report.id)}`}
+            href={`/moderation/reports/${encodeURIComponent(report.id)}/${encodeURIComponent(report.targetType)}`}
             aria-label={`View report ${report.id}`}
             className="inline-flex h-[46px] min-w-[94px] items-center justify-center rounded-full border-[1.5px] border-[#0874e8] px-5 text-[17px] font-semibold text-[#0866e8] transition-colors hover:bg-[#0866e8] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0866e8] max-sm:h-[36px] max-sm:min-w-0 max-sm:px-3 max-sm:text-[13px]"
           >

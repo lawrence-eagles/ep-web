@@ -24,7 +24,7 @@ import ReportCard from "@/components/moderation/moderationQueue/ReportCard";
 import ReportSkeleton from "@/components/moderation/moderationQueue/ReportSkeleton";
 import ReportsError from "@/components/moderation/moderationQueue/ReportsError";
 import ReportsEmptyState from "@/components/moderation/moderationQueue/ReportsEmptyState";
-import ModerationHeader from "@/components/moderation/moderationQueue/ModerationHeader";
+import ModerationHeader from "@/components/moderation/ModerationHeader";
 
 // ============================================================
 // CONFIGURATION
