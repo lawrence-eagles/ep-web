@@ -1,6 +1,8 @@
+"use client";
+
 import type { ReportedUser } from "@/types";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Ban, Loader2, ShieldAlert, X } from "lucide-react";
 import Image from "next/image";
 
@@ -23,25 +25,134 @@ export default function BanConfirmationDialog({
 }) {
   const [reason, setReason] = useState("");
 
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const previousActiveElementRef = useRef<HTMLElement | null>(null);
+
   const canSubmit = reason.trim().length >= 3 && !loading;
 
   useEffect(() => {
+    const dialog = dialogRef.current;
+
+    if (!dialog) return;
+
+    // Capture the element that opened the dialog.
+    previousActiveElementRef.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+
+    // Preserve the existing body scroll behavior.
     const previousOverflow = document.body.style.overflow;
 
     document.body.style.overflow = "hidden";
 
+    // Get all currently focusable elements inside the dialog.
+    const getFocusableElements = () => {
+      if (!dialog) return [];
+
+      return Array.from(
+        dialog.querySelectorAll<HTMLElement>(
+          [
+            "a[href]",
+            "button:not([disabled])",
+            "input:not([disabled])",
+            "textarea:not([disabled])",
+            "select:not([disabled])",
+            '[tabindex]:not([tabindex="-1"])',
+          ].join(","),
+        ),
+      ).filter(
+        (element) =>
+          !element.hasAttribute("hidden") &&
+          element.getAttribute("aria-hidden") !== "true" &&
+          element.getClientRects().length > 0,
+      );
+    };
+
+    // Move focus into the dialog immediately.
+    const focusableElements = getFocusableElements();
+
+    if (focusableElements.length > 0) {
+      focusableElements[0].focus();
+    } else {
+      dialog.focus();
+    }
+
+    // Keep keyboard focus inside the dialog.
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !loading) {
-        onClose();
+      if (event.key === "Escape") {
+        if (!loading) {
+          event.preventDefault();
+          onClose();
+        }
+
+        return;
+      }
+
+      if (event.key !== "Tab") return;
+
+      const elements = getFocusableElements();
+
+      if (elements.length === 0) {
+        event.preventDefault();
+        dialog.focus();
+        return;
+      }
+
+      const firstElement = elements[0];
+      const lastElement = elements[elements.length - 1];
+
+      const activeElement = document.activeElement;
+
+      // Shift + Tab from the first element moves to the last.
+      if (
+        event.shiftKey &&
+        (activeElement === firstElement || !dialog.contains(activeElement))
+      ) {
+        event.preventDefault();
+        lastElement.focus();
+        return;
+      }
+
+      // Tab from the last element moves to the first.
+      if (
+        !event.shiftKey &&
+        (activeElement === lastElement || !dialog.contains(activeElement))
+      ) {
+        event.preventDefault();
+        firstElement.focus();
+      }
+    };
+
+    // Prevent focus from escaping the dialog through
+    // programmatic focus or other interactions.
+    const handleFocusIn = (event: FocusEvent) => {
+      if (!dialog.contains(event.target as Node)) {
+        const elements = getFocusableElements();
+
+        if (elements.length > 0) {
+          elements[0].focus();
+        } else {
+          dialog.focus();
+        }
       }
     };
 
     document.addEventListener("keydown", handleKeyDown);
+    document.addEventListener("focusin", handleFocusIn);
 
     return () => {
       document.body.style.overflow = previousOverflow;
 
       document.removeEventListener("keydown", handleKeyDown);
+      document.removeEventListener("focusin", handleFocusIn);
+
+      // Restore focus to the element that opened the dialog.
+      const previousElement = previousActiveElementRef.current;
+
+      if (previousElement?.isConnected) {
+        previousElement.focus();
+      }
     };
   }, [loading, onClose]);
 
@@ -55,10 +166,12 @@ export default function BanConfirmationDialog({
       }}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="ban-dialog-title"
         aria-describedby="ban-dialog-description"
+        tabIndex={-1}
         className="my-auto w-full max-w-[480px] overflow-hidden rounded-2xl border border-[#e6eaf3] bg-white shadow-2xl"
       >
         <div className="flex items-center justify-between border-b border-[#edf0f7] px-6 py-5">

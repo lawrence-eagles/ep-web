@@ -1,9 +1,11 @@
 import { ReportDetailsResponseUser } from "@/types";
+
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
-import { updateModerationReport } from "@/lib/moderationDetailUser/helper";
-
-import { getErrorMessage } from "@/lib/moderationDetailUser/helper";
+import {
+  updateModerationReport,
+  getErrorMessage,
+} from "@/lib/moderationDetailUser/helper";
 
 export const useUpdateModerationDetailUser = (
   reportQueryKey: readonly ["moderation-report", string],
@@ -63,8 +65,10 @@ export const useUpdateModerationDetailUser = (
           queryKey: reportQueryKey,
         }),
 
+        // Invalidate all moderation reports queue queries,
+        // including queries with different filter combinations.
         queryClient.invalidateQueries({
-          queryKey: ["moderation-reports"],
+          queryKey: ["moderation", "reports"],
         }),
 
         queryClient.invalidateQueries({

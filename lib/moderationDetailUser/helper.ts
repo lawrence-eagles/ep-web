@@ -169,6 +169,10 @@ export function getTimeAgo(date?: string | Date | null): string {
 
   const months = differenceInMonths(now, parsedDate);
 
+  if (months < 1) {
+    return `${days}d ago`;
+  }
+
   if (months < 12) {
     return `${months}mo ago`;
   }

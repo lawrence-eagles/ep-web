@@ -117,6 +117,9 @@ export default function UserDetail() {
 
   const reportedUser = data?.target?.type === "user" ? data.target.data : null;
 
+  const isReportedUserAvailable =
+    Boolean(reportedUser) && data?.targetAvailable === true;
+
   const reportStatus = report ? getReportStatus(report.status) : null;
 
   const StatusIcon = reportStatus?.icon;
@@ -161,7 +164,7 @@ export default function UserDetail() {
   };
 
   const handleBanUser = (reason: string) => {
-    if (banUserMutation.isPending) return;
+    if (banUserMutation.isPending || !isReportedUserAvailable) return;
 
     banUserMutation.mutate(reason);
   };
@@ -252,45 +255,8 @@ export default function UserDetail() {
   }
 
   // ==========================================================
-  // INVALID / MISSING TARGET STATE
+  // MISSING REPORT STATE
   // ==========================================================
-
-  if (!reportedUser || !data.targetAvailable) {
-    return (
-      <div className="flex min-h-screen bg-[#f4f7ff]">
-        <ModerationSidebar />
-
-        <main className="flex min-w-0 flex-1 flex-col">
-          <ModerationHeader />
-
-          <div className="flex flex-1 items-center justify-center p-5">
-            <div className="w-full max-w-md rounded-2xl border border-[#e6eaf3] bg-white p-8 text-center shadow-sm">
-              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-50 text-amber-600">
-                <User size={28} />
-              </div>
-
-              <h1 className="mt-5 text-xl font-bold text-[#10164d]">
-                Reported user unavailable
-              </h1>
-
-              <p className="mt-2 text-sm leading-6 text-[#77809e]">
-                {data.message ||
-                  "The reported user no longer exists or is unavailable."}
-              </p>
-
-              <Link
-                href="/moderation/reports"
-                className="mt-6 inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#0866e8] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#0756c7]"
-              >
-                <ArrowLeft size={17} />
-                Back to Reports
-              </Link>
-            </div>
-          </div>
-        </main>
-      </div>
-    );
-  }
 
   if (!report) {
     return (
@@ -475,45 +441,66 @@ export default function UserDetail() {
                 Reported User
               </h2>
 
-              <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-                {/* USER AVATAR */}
+              {isReportedUserAvailable && reportedUser ? (
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+                  {/* USER AVATAR */}
 
-                <div className="relative flex h-[100px] w-[100px] shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#e6eaf3] bg-[#e7edf8] text-2xl font-bold text-[#0866e8]">
-                  {reportedUser.image ? (
-                    <Image
-                      src={reportedUser.image}
-                      alt={reportedUser.name || "Reported user"}
-                      fill
-                      sizes="100px"
-                      unoptimized
-                      className="object-cover"
-                    />
-                  ) : (
-                    getInitials(reportedUser.name)
-                  )}
+                  <div className="relative flex h-[100px] w-[100px] shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#e6eaf3] bg-[#e7edf8] text-2xl font-bold text-[#0866e8]">
+                    {reportedUser.image ? (
+                      <Image
+                        src={reportedUser.image}
+                        alt={reportedUser.name || "Reported user"}
+                        fill
+                        sizes="100px"
+                        unoptimized
+                        className="object-cover"
+                      />
+                    ) : (
+                      getInitials(reportedUser.name)
+                    )}
+                  </div>
+
+                  {/* USER INFORMATION */}
+
+                  <div className="min-w-0">
+                    <h3 className="break-words text-xl font-bold text-[#10164d] sm:text-2xl">
+                      {reportedUser.name || "Unknown User"}
+                    </h3>
+
+                    <a
+                      href={`mailto:${reportedUser.email}`}
+                      className="mt-1 inline-flex max-w-full items-center gap-2 break-all text-sm text-[#596486] transition-colors hover:text-[#0866e8] sm:text-base"
+                    >
+                      <Mail size={17} className="shrink-0" />
+
+                      {reportedUser.email}
+                    </a>
+
+                    <p className="mt-2 text-xs text-[#929bb2]">
+                      User ID: {reportedUser.id}
+                    </p>
+                  </div>
                 </div>
+              ) : (
+                /* UNAVAILABLE USER MESSAGE */
 
-                {/* USER INFORMATION */}
+                <div className="flex flex-col gap-4 rounded-xl border border-amber-100 bg-[#fffdf5] p-5 sm:flex-row sm:items-center">
+                  <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-600">
+                    <User size={30} />
+                  </div>
 
-                <div className="min-w-0">
-                  <h3 className="break-words text-xl font-bold text-[#10164d] sm:text-2xl">
-                    {reportedUser.name || "Unknown User"}
-                  </h3>
+                  <div className="min-w-0">
+                    <h3 className="text-base font-bold text-[#10164d]">
+                      Reported user unavailable
+                    </h3>
 
-                  <a
-                    href={`mailto:${reportedUser.email}`}
-                    className="mt-1 inline-flex max-w-full items-center gap-2 break-all text-sm text-[#596486] transition-colors hover:text-[#0866e8] sm:text-base"
-                  >
-                    <Mail size={17} className="shrink-0" />
-
-                    {reportedUser.email}
-                  </a>
-
-                  <p className="mt-2 text-xs text-[#929bb2]">
-                    User ID: {reportedUser.id}
-                  </p>
+                    <p className="mt-1 text-sm leading-6 text-[#596486]">
+                      {data.message ||
+                        "The reported user no longer exists or is unavailable. The report information and moderation actions remain available."}
+                    </p>
+                  </div>
                 </div>
-              </div>
+              )}
             </section>
 
             {/* =================================================
@@ -609,9 +596,20 @@ export default function UserDetail() {
 
                 <button
                   type="button"
-                  onClick={() => setBanDialogOpen(true)}
-                  disabled={banUserMutation.isPending}
-                  className="flex min-h-14 items-center justify-center gap-3 rounded-xl bg-[#dc2626] px-5 py-3 text-sm font-bold text-white shadow-sm transition-colors hover:bg-[#b91c1c] disabled:cursor-not-allowed disabled:opacity-60 sm:col-span-2 sm:text-base"
+                  onClick={() => {
+                    if (isReportedUserAvailable) {
+                      setBanDialogOpen(true);
+                    }
+                  }}
+                  disabled={
+                    banUserMutation.isPending || !isReportedUserAvailable
+                  }
+                  title={
+                    !isReportedUserAvailable
+                      ? "Cannot ban this user because their account is unavailable."
+                      : "Ban reported user"
+                  }
+                  className="flex min-h-14 items-center justify-center gap-3 rounded-xl bg-[#dc2626] px-5 py-3 text-sm font-bold text-white shadow-sm transition-colors hover:bg-[#b91c1c] disabled:cursor-not-allowed disabled:opacity-50 sm:col-span-2 sm:text-base"
                 >
                   {banUserMutation.isPending ? (
                     <Loader2 size={23} className="animate-spin" />
@@ -680,7 +678,7 @@ export default function UserDetail() {
           BAN CONFIRMATION DIALOG
       ===================================================== */}
 
-      {banDialogOpen && (
+      {banDialogOpen && isReportedUserAvailable && reportedUser && (
         <BanConfirmationDialog
           user={reportedUser}
           loading={banUserMutation.isPending}

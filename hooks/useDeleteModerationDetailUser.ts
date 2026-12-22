@@ -39,8 +39,10 @@ export const useDeleteModerationDetailUser = (
           queryKey: ["banned-users"],
         }),
 
+        // Invalidate all moderation reports queue queries,
+        // including queries with different filter combinations.
         queryClient.invalidateQueries({
-          queryKey: ["moderation-reports"],
+          queryKey: ["moderation", "reports"],
         }),
 
         queryClient.invalidateQueries({
