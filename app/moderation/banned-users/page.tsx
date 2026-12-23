@@ -1,676 +1,44 @@
 "use client";
 
+import { BannedUser, ToastStateBannedUsers } from "@/types";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import Image from "next/image";
 import Link from "next/link";
 
 import {
   AlertCircle,
-  Ban,
   CheckCircle2,
   ChevronRight,
   CircleSlash,
-  Clock,
   LoaderCircle,
   RefreshCw,
   Search,
   ShieldCheck,
   X,
-  XCircle,
 } from "lucide-react";
-
-import {
-  useInfiniteQuery,
-  useMutation,
-  useQueryClient,
-  type InfiniteData,
-} from "@tanstack/react-query";
 
 import ModerationSidebar from "@/components/moderation/ModerationSidebar";
 import ModerationHeader from "@/components/moderation/ModerationHeader";
+
+import { useFetchBannedUsers } from "@/hooks/useFetchBannedUsers";
+import { useUnbanUser } from "@/hooks/useUnbanUser";
+
+import BannedUserCard from "@/components/moderation/moderationBannedUsers/BannedUserCard";
+import BannedUserSkeleton from "@/components/moderation/moderationBannedUsers/BannedUserSkeleton";
+import Toast from "@/components/moderation/moderationBannedUsers/Toast";
+import UnbanConfirmationDialog from "@/components/moderation/moderationBannedUsers/UnbanConfirmationDialog";
 
 // ============================================================
 // CONFIGURATION
 // ============================================================
 
-const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/+$/, "");
-
-const PAGE_SIZE = 20;
 const SEARCH_DEBOUNCE = 350;
-
-const BANNED_USERS_QUERY_KEY = ["banned-users"] as const;
-
-// ============================================================
-// TYPES
-// ============================================================
-
-interface BannedUser {
-  userId: string;
-  name: string;
-  email: string;
-  image: string | null;
-  bannedBy: string | null;
-  moderatorName: string | null;
-  reason: string;
-  bannedAt: string;
-  expiresAt: string | null;
-}
-
-interface BannedUsersResponse {
-  users: BannedUser[];
-  pagination: {
-    limit: number;
-    nextCursor: string | null;
-    hasMore: boolean;
-  };
-}
-
-interface ApiErrorResponse {
-  error?: string;
-  message?: string;
-}
-
-interface ToastState {
-  id: number;
-  type: "success" | "error";
-  message: string;
-}
-
-// ============================================================
-// API HELPERS
-// ============================================================
-
-class ApiError extends Error {
-  status: number;
-
-  constructor(message: string, status: number) {
-    super(message);
-    this.name = "ApiError";
-    this.status = status;
-  }
-}
-
-async function apiRequest<T>(
-  endpoint: string,
-  options: RequestInit = {},
-): Promise<T> {
-  if (!API_URL) {
-    throw new Error("API URL is not configured.");
-  }
-
-  const response = await fetch(`${API_URL}${endpoint}`, {
-    ...options,
-    credentials: "include",
-    headers: {
-      Accept: "application/json",
-      ...(options.body ? { "Content-Type": "application/json" } : {}),
-      ...options.headers,
-    },
-  });
-
-  const data = await response.json().catch(() => null);
-
-  if (!response.ok) {
-    const errorData = data as ApiErrorResponse | null;
-
-    throw new ApiError(
-      errorData?.error ||
-        errorData?.message ||
-        "Something went wrong. Please try again.",
-      response.status,
-    );
-  }
-
-  return data as T;
-}
-
-// ============================================================
-// FETCH BANNED USERS
-// ============================================================
-
-async function fetchBannedUsers({
-  search,
-  cursor,
-  signal,
-}: {
-  search: string;
-  cursor: string | null;
-  signal: AbortSignal;
-}): Promise<BannedUsersResponse> {
-  const params = new URLSearchParams({
-    limit: String(PAGE_SIZE),
-  });
-
-  if (search) {
-    params.set("search", search);
-  }
-
-  if (cursor) {
-    params.set("cursor", cursor);
-  }
-
-  return apiRequest<BannedUsersResponse>(
-    `/api/v1/moderation/banned-users?${params.toString()}`,
-    {
-      method: "GET",
-      signal,
-      cache: "no-store",
-    },
-  );
-}
-
-// ============================================================
-// UNBAN USER
-// ============================================================
-
-async function unbanUser({
-  userId,
-  reason,
-}: {
-  userId: string;
-  reason: string;
-}): Promise<{ message: string; userId: string }> {
-  return apiRequest<{ message: string; userId: string }>(
-    `/api/v1/moderation/users/${encodeURIComponent(userId)}/unban`,
-    {
-      method: "DELETE",
-      body: JSON.stringify({ reason }),
-    },
-  );
-}
-
-// ============================================================
-// FORMAT HELPERS
-// ============================================================
-
-function formatRelativeDate(dateString: string): string {
-  const date = new Date(dateString);
-
-  if (Number.isNaN(date.getTime())) {
-    return "Unknown date";
-  }
-
-  const seconds = Math.max(0, Math.floor((Date.now() - date.getTime()) / 1000));
-
-  if (seconds < 60) return "Just now";
-
-  const minutes = Math.floor(seconds / 60);
-
-  if (minutes < 60) {
-    return `${minutes} ${minutes === 1 ? "minute" : "minutes"} ago`;
-  }
-
-  const hours = Math.floor(minutes / 60);
-
-  if (hours < 24) {
-    return `${hours} ${hours === 1 ? "hour" : "hours"} ago`;
-  }
-
-  const days = Math.floor(hours / 24);
-
-  if (days < 7) {
-    return `${days} ${days === 1 ? "day" : "days"} ago`;
-  }
-
-  const weeks = Math.floor(days / 7);
-
-  if (weeks < 4) {
-    return `${weeks} ${weeks === 1 ? "week" : "weeks"} ago`;
-  }
-
-  const months = Math.floor(days / 30);
-
-  if (months < 12) {
-    return `${months} ${months === 1 ? "month" : "months"} ago`;
-  }
-
-  const years = Math.floor(days / 365);
-
-  return `${years} ${years === 1 ? "year" : "years"} ago`;
-}
-
-function formatExpirationDate(dateString: string): string {
-  const date = new Date(dateString);
-
-  if (Number.isNaN(date.getTime())) {
-    return "Unknown expiry";
-  }
-
-  return `Until ${date.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  })}`;
-}
-
-// ============================================================
-// AVATAR COMPONENT
-// ============================================================
-
-function UserAvatar({ name, image }: { name: string; image: string | null }) {
-  const [imageFailed, setImageFailed] = useState(false);
-
-  const initials = name
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part.charAt(0))
-    .join("")
-    .toUpperCase();
-
-  return (
-    <div className="relative flex h-[76px] w-[76px] shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#e3edff] text-xl font-semibold text-[#0866e8] max-sm:h-14 max-sm:w-14">
-      {image && !imageFailed ? (
-        <Image
-          src={image}
-          alt={`${name}'s profile picture`}
-          width={76}
-          height={76}
-          unoptimized
-          className="h-full w-full rounded-full object-cover"
-          onError={() => setImageFailed(true)}
-        />
-      ) : (
-        <span aria-label={`${name}'s initials`}>{initials || "U"}</span>
-      )}
-    </div>
-  );
-}
-
-// ============================================================
-// TOAST COMPONENT
-// ============================================================
-
-function Toast({
-  toast,
-  onClose,
-}: {
-  toast: ToastState;
-  onClose: (id: number) => void;
-}) {
-  const isSuccess = toast.type === "success";
-
-  return (
-    <div
-      role={isSuccess ? "status" : "alert"}
-      aria-live={isSuccess ? "polite" : "assertive"}
-      className="pointer-events-auto flex w-full max-w-[390px] items-start gap-3 rounded-xl border border-[#e6eaf3] bg-white p-4 shadow-[0_10px_35px_rgba(16,22,77,0.13)] animate-in fade-in slide-in-from-top-2 duration-200"
-    >
-      <div
-        className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
-          isSuccess
-            ? "bg-[#e8f8ef] text-[#159653]"
-            : "bg-[#fff0f0] text-[#dc2626]"
-        }`}
-      >
-        {isSuccess ? <CheckCircle2 size={21} /> : <XCircle size={21} />}
-      </div>
-
-      <div className="min-w-0 flex-1">
-        <p className="text-sm font-semibold text-[#10164d]">
-          {isSuccess ? "Success" : "Something went wrong"}
-        </p>
-
-        <p className="mt-1 text-sm leading-5 text-[#667085]">{toast.message}</p>
-      </div>
-
-      <button
-        type="button"
-        onClick={() => onClose(toast.id)}
-        aria-label="Dismiss notification"
-        className="rounded-md p-1 text-[#98a2b3] transition-colors hover:bg-[#f2f4f7] hover:text-[#10164d]"
-      >
-        <X size={17} />
-      </button>
-    </div>
-  );
-}
-
-// ============================================================
-// LOADING SKELETON
-// ============================================================
-
-function BannedUserSkeleton() {
-  return (
-    <div
-      aria-hidden="true"
-      className="flex min-h-[168px] items-center gap-8 rounded-[18px] border border-[#e6eaf3] bg-white px-7 py-5 max-lg:gap-5 max-sm:flex-wrap max-sm:gap-4 max-sm:px-4"
-    >
-      <div className="h-[76px] w-[76px] shrink-0 animate-pulse rounded-full bg-[#edf1f7] max-sm:h-14 max-sm:w-14" />
-
-      <div className="min-w-0 flex-1 space-y-3">
-        <div className="h-5 w-40 animate-pulse rounded-md bg-[#edf1f7]" />
-        <div className="h-4 w-52 max-w-full animate-pulse rounded-md bg-[#edf1f7]" />
-        <div className="h-4 w-24 animate-pulse rounded-md bg-[#edf1f7]" />
-        <div className="h-4 w-48 max-w-full animate-pulse rounded-md bg-[#edf1f7]" />
-      </div>
-
-      <div className="w-40 shrink-0 space-y-3 max-sm:ml-[72px]">
-        <div className="h-8 w-32 animate-pulse rounded-full bg-[#edf1f7]" />
-        <div className="h-4 w-24 animate-pulse rounded-md bg-[#edf1f7]" />
-      </div>
-
-      <div className="h-11 w-24 shrink-0 animate-pulse rounded-xl bg-[#edf1f7] max-sm:ml-auto" />
-    </div>
-  );
-}
-
-// ============================================================
-// UNBAN CONFIRMATION DIALOG
-// ============================================================
-
-function UnbanConfirmationDialog({
-  user,
-  reason,
-  setReason,
-  onCancel,
-  onConfirm,
-  isPending,
-}: {
-  user: BannedUser;
-  reason: string;
-  setReason: (value: string) => void;
-  onCancel: () => void;
-  onConfirm: () => void;
-  isPending: boolean;
-}) {
-  const dialogRef = useRef<HTMLDivElement>(null);
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const cancelRef = useRef<HTMLButtonElement>(null);
-
-  const trimmedReason = reason.trim();
-
-  const reasonValid = trimmedReason.length >= 3 && trimmedReason.length <= 2000;
-
-  useEffect(() => {
-    textareaRef.current?.focus();
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !isPending) {
-        onCancel();
-      }
-    };
-
-    document.addEventListener("keydown", handleKeyDown);
-
-    return () => {
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [isPending, onCancel]);
-
-  const handleDialogKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    if (event.key !== "Tab") return;
-
-    const elements = dialogRef.current?.querySelectorAll<HTMLElement>(
-      "button:not([disabled]), textarea:not([disabled])",
-    );
-
-    if (!elements?.length) return;
-
-    const first = elements[0];
-    const last = elements[elements.length - 1];
-
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      first.focus();
-    }
-  };
-
-  return (
-    <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-[#10164d]/45 p-4 backdrop-blur-[3px]"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !isPending) {
-          onCancel();
-        }
-      }}
-    >
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="unban-dialog-title"
-        aria-describedby="unban-dialog-description"
-        onKeyDown={handleDialogKeyDown}
-        className="w-full max-w-[480px] overflow-hidden rounded-2xl border border-[#e6eaf3] bg-white shadow-[0_25px_80px_rgba(16,22,77,0.2)]"
-      >
-        <div className="flex items-start justify-between border-b border-[#edf0f5] px-6 py-5">
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[#eaf2ff] text-[#0866e8]">
-              <ShieldCheck size={23} />
-            </div>
-
-            <div>
-              <h2
-                id="unban-dialog-title"
-                className="text-lg font-bold text-[#10164d]"
-              >
-                Unban user
-              </h2>
-
-              <p className="mt-0.5 text-sm text-[#7b83a0]">
-                Remove comment restrictions
-              </p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={onCancel}
-            disabled={isPending}
-            aria-label="Close dialog"
-            className="rounded-lg p-2 text-[#7b83a0] transition-colors hover:bg-[#f3f5f9] disabled:opacity-50"
-          >
-            <X size={19} />
-          </button>
-        </div>
-
-        <div className="space-y-5 px-6 py-6">
-          <div
-            id="unban-dialog-description"
-            className="rounded-xl border border-[#e6eaf3] bg-[#f8faff] p-4"
-          >
-            <div className="flex items-center gap-3">
-              <UserAvatar name={user.name} image={user.image} />
-
-              <div className="min-w-0">
-                <p className="truncate font-semibold text-[#10164d]">
-                  {user.name}
-                </p>
-
-                <p className="truncate text-sm text-[#737d9e]">{user.email}</p>
-              </div>
-            </div>
-
-            <p className="mt-4 text-sm leading-6 text-[#515b7b]">
-              Are you sure you want to remove this user&apos;s comment
-              restriction? They will regain permission to participate in comment
-              sections.
-            </p>
-          </div>
-
-          <div>
-            <label
-              htmlFor="unban-reason"
-              className="mb-2 block text-sm font-semibold text-[#10164d]"
-            >
-              Reason for unbanning
-              <span className="ml-1 text-[#dc2626]">*</span>
-            </label>
-
-            <textarea
-              ref={textareaRef}
-              id="unban-reason"
-              value={reason}
-              onChange={(event) => setReason(event.target.value)}
-              placeholder="Explain why this user's comment restriction is being removed..."
-              rows={4}
-              maxLength={2000}
-              disabled={isPending}
-              className="w-full resize-y rounded-xl border border-[#dfe4ef] bg-white px-4 py-3 text-sm leading-6 text-[#10164d] outline-none transition-all placeholder:text-[#a0a6bc] focus:border-[#0866e8] focus:ring-3 focus:ring-[#0866e8]/10 disabled:bg-[#f7f8fa]"
-            />
-
-            <div className="mt-2 flex items-center justify-between gap-3">
-              <p className="text-xs text-[#8991a8]">
-                Minimum 3 characters. Maximum 2,000.
-              </p>
-
-              <span className="shrink-0 text-xs tabular-nums text-[#8991a8]">
-                {reason.length}/2000
-              </span>
-            </div>
-          </div>
-        </div>
-
-        <div className="flex justify-end gap-3 border-t border-[#edf0f5] bg-[#fafbfe] px-6 py-4 max-sm:flex-col-reverse">
-          <button
-            ref={cancelRef}
-            type="button"
-            onClick={onCancel}
-            disabled={isPending}
-            className="flex min-h-11 items-center justify-center rounded-xl border border-[#dce2ed] bg-white px-5 text-sm font-semibold text-[#344054] transition-colors hover:bg-[#f3f5f9] disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            Cancel
-          </button>
-
-          <button
-            type="button"
-            onClick={onConfirm}
-            disabled={!reasonValid || isPending}
-            className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#0866e8] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#0756c7] disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {isPending ? (
-              <>
-                <LoaderCircle size={17} className="animate-spin" />
-                Unbanning...
-              </>
-            ) : (
-              <>
-                <ShieldCheck size={17} />
-                Confirm unban
-              </>
-            )}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ============================================================
-// BANNED USER CARD
-// ============================================================
-
-function BannedUserCard({
-  user,
-  onUnban,
-  isUnbanning,
-}: {
-  user: BannedUser;
-  onUnban: (user: BannedUser) => void;
-  isUnbanning: boolean;
-}) {
-  const isPermanent = user.expiresAt === null;
-
-  const expiryDate = user.expiresAt ? new Date(user.expiresAt) : null;
-
-  const isExpired =
-    expiryDate !== null &&
-    (!Number.isFinite(expiryDate.getTime()) ||
-      expiryDate.getTime() <= Date.now());
-
-  const expirationLabel = isPermanent
-    ? "Permanent"
-    : formatExpirationDate(user.expiresAt!);
-
-  return (
-    <article className="group flex min-h-[168px] items-center gap-8 rounded-[18px] border border-[#e5eaf3] bg-white px-7 py-5 shadow-[0_2px_8px_rgba(16,22,77,0.025)] transition-all duration-200 hover:border-[#cbdafa] hover:shadow-[0_5px_18px_rgba(16,22,77,0.055)] max-lg:gap-5 max-lg:px-5 max-md:flex-wrap max-sm:gap-4 max-sm:px-4 max-sm:py-5">
-      {/* User avatar */}
-
-      <UserAvatar name={user.name} image={user.image} />
-
-      {/* User information */}
-
-      <div className="min-w-0 flex-1">
-        <h2 className="truncate text-[21px] font-bold tracking-[-0.4px] text-[#10164d] max-sm:text-lg">
-          {user.name}
-        </h2>
-
-        <p className="mt-1 truncate text-[17px] text-[#46527d] max-sm:text-sm">
-          {user.email}
-        </p>
-
-        <div className="mt-1.5">
-          <p className="text-[15px] font-semibold text-[#0866e8]">Reason:</p>
-
-          <p className="line-clamp-2 text-[16px] leading-[1.4] text-[#46527d] max-sm:text-sm">
-            {user.reason}
-          </p>
-        </div>
-
-        {user.moderatorName && (
-          <p className="mt-2 text-xs text-[#8a92a9]">
-            Banned by {user.moderatorName}
-          </p>
-        )}
-      </div>
-
-      {/* Ban duration */}
-
-      <div className="flex w-[190px] shrink-0 flex-col items-start gap-2 max-lg:w-[165px] max-md:ml-[76px] max-sm:ml-[72px]">
-        <span
-          className={`inline-flex max-w-full items-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold ${
-            isPermanent
-              ? "bg-[#ffe1e3] text-[#c62828]"
-              : "bg-[#dceaff] text-[#0866e8]"
-          }`}
-        >
-          {isPermanent ? <Ban size={14} /> : <Clock size={14} />}
-
-          <span className="truncate">{expirationLabel}</span>
-        </span>
-
-        <p className="text-[16px] font-medium text-[#10164d]">
-          {formatRelativeDate(user.bannedAt)}
-        </p>
-
-        {isExpired && (
-          <p className="text-xs text-[#b54708]">Expiration has passed</p>
-        )}
-      </div>
-
-      {/* Unban action */}
-
-      <div className="shrink-0 max-md:ml-auto">
-        <button
-          type="button"
-          onClick={() => onUnban(user)}
-          disabled={isUnbanning}
-          aria-label={`Unban ${user.name}`}
-          className="flex h-12 min-w-[105px] items-center justify-center gap-2 rounded-[18px] border border-[#0866e8] bg-white px-4 text-[17px] font-semibold text-[#0866e8] transition-all duration-200 hover:bg-[#0866e8] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0866e8] disabled:cursor-not-allowed disabled:opacity-50 max-sm:h-10 max-sm:min-w-[90px] max-sm:text-sm"
-        >
-          {isUnbanning ? (
-            <LoaderCircle size={17} className="animate-spin" />
-          ) : (
-            "Unban"
-          )}
-        </button>
-      </div>
-    </article>
-  );
-}
 
 // ============================================================
 // MAIN PAGE
 // ============================================================
 
 export default function BannedUsers() {
-  const queryClient = useQueryClient();
-
   // ----------------------------------------------------------
   // STATE
   // ----------------------------------------------------------
@@ -682,7 +50,7 @@ export default function BannedUsers() {
 
   const [unbanReason, setUnbanReason] = useState("");
 
-  const [toasts, setToasts] = useState<ToastState[]>([]);
+  const [toasts, setToasts] = useState<ToastStateBannedUsers[]>([]);
 
   const toastIdRef = useRef(0);
 
@@ -692,11 +60,14 @@ export default function BannedUsers() {
   // TOAST HANDLER
   // ----------------------------------------------------------
 
-  const showToast = useCallback((type: ToastState["type"], message: string) => {
-    const id = ++toastIdRef.current;
+  const showToast = useCallback(
+    (type: ToastStateBannedUsers["type"], message: string) => {
+      const id = ++toastIdRef.current;
 
-    setToasts((previous) => [...previous.slice(-2), { id, type, message }]);
-  }, []);
+      setToasts((previous) => [...previous.slice(-2), { id, type, message }]);
+    },
+    [],
+  );
 
   const dismissToast = useCallback((id: number) => {
     setToasts((previous) => previous.filter((toast) => toast.id !== id));
@@ -743,46 +114,7 @@ export default function BannedUsers() {
     hasNextPage,
     fetchNextPage,
     refetch,
-  } = useInfiniteQuery({
-    queryKey: [...BANNED_USERS_QUERY_KEY, debouncedSearch],
-
-    initialPageParam: null as string | null,
-
-    queryFn: ({ pageParam, signal }) =>
-      fetchBannedUsers({
-        search: debouncedSearch,
-        cursor: pageParam,
-        signal,
-      }),
-
-    getNextPageParam: (lastPage) => {
-      if (!lastPage.pagination.hasMore || !lastPage.pagination.nextCursor) {
-        return undefined;
-      }
-
-      return lastPage.pagination.nextCursor;
-    },
-
-    staleTime: 30 * 1000,
-
-    gcTime: 5 * 60 * 1000,
-
-    refetchOnWindowFocus: true,
-
-    refetchOnReconnect: true,
-
-    retry: (failureCount, error) => {
-      if (
-        error instanceof ApiError &&
-        error.status >= 400 &&
-        error.status < 500
-      ) {
-        return false;
-      }
-
-      return failureCount < 2;
-    },
-  });
+  } = useFetchBannedUsers(debouncedSearch);
 
   // ----------------------------------------------------------
   // DISTINGUISH INITIAL ERROR FROM NEXT-PAGE ERROR
@@ -812,74 +144,12 @@ export default function BannedUsers() {
   // UNBAN MUTATION
   // ----------------------------------------------------------
 
-  const unbanMutation = useMutation({
-    mutationFn: unbanUser,
-
-    onSuccess: async (_response, variables) => {
-      const userName =
-        users.find((user) => user.userId === variables.userId)?.name ?? "User";
-
-      setSelectedUser(null);
-      setUnbanReason("");
-
-      showToast(
-        "success",
-        `${userName}'s comment restriction has been successfully removed.`,
-      );
-
-      // Remove the affected user from every cached
-      // infinite-query page immediately.
-
-      queryClient.setQueriesData<
-        InfiniteData<BannedUsersResponse, string | null>
-      >(
-        {
-          queryKey: BANNED_USERS_QUERY_KEY,
-        },
-        (oldData) => {
-          if (!oldData) return oldData;
-
-          return {
-            ...oldData,
-            pages: oldData.pages.map((page) => ({
-              ...page,
-              users: page.users.filter(
-                (user) => user.userId !== variables.userId,
-              ),
-            })),
-          };
-        },
-      );
-
-      // Refetch all active banned-users queries to reconcile
-      // cursor-based pages and search results.
-
-      await queryClient.invalidateQueries({
-        queryKey: BANNED_USERS_QUERY_KEY,
-      });
-
-      // Refresh moderation dashboard statistics.
-
-      await queryClient.invalidateQueries({
-        queryKey: ["moderation-dashboard"],
-      });
-
-      // Refresh moderation history if it is cached.
-
-      await queryClient.invalidateQueries({
-        queryKey: ["admin", "moderation-history"],
-      });
-    },
-
-    onError: (error) => {
-      const message =
-        error instanceof Error
-          ? error.message
-          : "Unable to remove this user's comment restriction.";
-
-      showToast("error", message);
-    },
-  });
+  const unbanMutation = useUnbanUser(
+    users,
+    setSelectedUser,
+    setUnbanReason,
+    showToast,
+  );
 
   // ----------------------------------------------------------
   // OPEN UNBAN DIALOG
