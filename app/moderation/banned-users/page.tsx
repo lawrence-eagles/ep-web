@@ -504,7 +504,7 @@ export default function BannedUsers() {
 
               {/* NEXT PAGE ERROR */}
 
-              {!hasInitialError && isFetchNextPageError && (
+              {!hasInitialError && isFetchNextPageError && users.length > 0 && (
                 <div className="flex flex-col items-center justify-center rounded-[18px] border border-[#f2d5d5] bg-white px-6 py-8 text-center">
                   <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[#fff0f0] text-[#dc2626]">
                     <AlertCircle size={23} />
