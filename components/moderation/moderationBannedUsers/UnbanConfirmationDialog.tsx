@@ -1,3 +1,4 @@
+
 import { BannedUser } from "@/types";
 import { useEffect, useRef } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
@@ -109,7 +110,9 @@ export default function UnbanConfirmationDialog({
   // FOCUS TRAP
   // ----------------------------------------------------------
 
-  const handleDialogKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+  const handleDialogKeyDown = (
+    event: ReactKeyboardEvent<HTMLDivElement>,
+  ) => {
     if (event.key !== "Tab") return;
 
     const elements = dialogRef.current?.querySelectorAll<HTMLElement>(
@@ -145,9 +148,12 @@ export default function UnbanConfirmationDialog({
     }
 
     // Prevent backward Tab navigation from leaving the dialog.
+    // The dialog container is also a backward boundary because
+    // focus may remain there after a failed unban request.
     else if (
       event.shiftKey &&
       (document.activeElement === first ||
+        document.activeElement === dialogRef.current ||
         !dialogRef.current?.contains(document.activeElement))
     ) {
       event.preventDefault();
@@ -222,7 +228,9 @@ export default function UnbanConfirmationDialog({
                   {user.name}
                 </p>
 
-                <p className="truncate text-sm text-[#737d9e]">{user.email}</p>
+                <p className="truncate text-sm text-[#737d9e]">
+                  {user.email}
+                </p>
               </div>
             </div>
 
