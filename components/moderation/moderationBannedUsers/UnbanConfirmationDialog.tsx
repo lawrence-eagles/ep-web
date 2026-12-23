@@ -1,5 +1,6 @@
 import { BannedUser } from "@/types";
 import { useEffect, useRef } from "react";
+import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 
 import { LoaderCircle, ShieldCheck, X } from "lucide-react";
 
@@ -28,15 +29,71 @@ export default function UnbanConfirmationDialog({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
 
+  // Store the element that opened the dialog.
+  const invokingElementRef = useRef<HTMLElement | null>(null);
+
   const trimmedReason = reason.trim();
 
   const reasonValid = trimmedReason.length >= 3 && trimmedReason.length <= 2000;
 
+  // ----------------------------------------------------------
+  // RESTORE FOCUS WHEN DIALOG CLOSES
+  // ----------------------------------------------------------
+
+  useEffect(() => {
+    const activeElement = document.activeElement;
+
+    invokingElementRef.current =
+      activeElement instanceof HTMLElement ? activeElement : null;
+
+    return () => {
+      const invokingElement = invokingElementRef.current;
+
+      // Restore focus to the original invoking element when it
+      // still exists in the document.
+      if (invokingElement?.isConnected) {
+        invokingElement.focus();
+        return;
+      }
+
+      // Successful unbanning may remove the invoking button
+      // together with its user card. Fall back to the search input.
+      const fallbackElement = document.getElementById("banned-users-search");
+
+      if (fallbackElement instanceof HTMLElement) {
+        fallbackElement.focus();
+      }
+    };
+  }, []);
+
+  // ----------------------------------------------------------
+  // INITIAL FOCUS
+  // ----------------------------------------------------------
+
   useEffect(() => {
     textareaRef.current?.focus();
+  }, []);
 
+  // ----------------------------------------------------------
+  // FOCUS WHILE REQUEST IS PENDING
+  // ----------------------------------------------------------
+
+  useEffect(() => {
+    if (isPending) {
+      // All interactive controls become disabled during the request.
+      // Move focus to the programmatically focusable dialog itself.
+      dialogRef.current?.focus();
+    }
+  }, [isPending]);
+
+  // ----------------------------------------------------------
+  // ESCAPE KEY HANDLER
+  // ----------------------------------------------------------
+
+  useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !isPending) {
+        event.preventDefault();
         onCancel();
       }
     };
@@ -48,26 +105,59 @@ export default function UnbanConfirmationDialog({
     };
   }, [isPending, onCancel]);
 
-  const handleDialogKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+  // ----------------------------------------------------------
+  // FOCUS TRAP
+  // ----------------------------------------------------------
+
+  const handleDialogKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (event.key !== "Tab") return;
 
     const elements = dialogRef.current?.querySelectorAll<HTMLElement>(
-      "button:not([disabled]), textarea:not([disabled])",
+      [
+        "button:not([disabled])",
+        "textarea:not([disabled])",
+        "input:not([disabled])",
+        "select:not([disabled])",
+        "a[href]",
+        '[tabindex]:not([tabindex="-1"])',
+      ].join(","),
     );
 
-    if (!elements?.length) return;
+    // No available controls, for example while unbanning is pending.
+    // Keep focus on the dialog instead of allowing it to escape.
+    if (!elements?.length) {
+      event.preventDefault();
+      dialogRef.current?.focus();
+      return;
+    }
 
     const first = elements[0];
     const last = elements[elements.length - 1];
 
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
+    // Prevent forward Tab navigation from leaving the dialog.
+    if (
+      !event.shiftKey &&
+      (document.activeElement === last ||
+        !dialogRef.current?.contains(document.activeElement))
+    ) {
       event.preventDefault();
       first.focus();
     }
+
+    // Prevent backward Tab navigation from leaving the dialog.
+    else if (
+      event.shiftKey &&
+      (document.activeElement === first ||
+        !dialogRef.current?.contains(document.activeElement))
+    ) {
+      event.preventDefault();
+      last.focus();
+    }
   };
+
+  // ----------------------------------------------------------
+  // RENDER
+  // ----------------------------------------------------------
 
   return (
     <div
@@ -84,8 +174,9 @@ export default function UnbanConfirmationDialog({
         aria-modal="true"
         aria-labelledby="unban-dialog-title"
         aria-describedby="unban-dialog-description"
+        tabIndex={-1}
         onKeyDown={handleDialogKeyDown}
-        className="w-full max-w-[480px] overflow-hidden rounded-2xl border border-[#e6eaf3] bg-white shadow-[0_25px_80px_rgba(16,22,77,0.2)]"
+        className="max-h-[calc(100dvh-2rem)] w-full max-w-[480px] overflow-y-auto rounded-2xl border border-[#e6eaf3] bg-white shadow-[0_25px_80px_rgba(16,22,77,0.2)] outline-none"
       >
         <div className="flex items-start justify-between border-b border-[#edf0f5] px-6 py-5">
           <div className="flex items-center gap-3">

@@ -207,12 +207,17 @@ export default function BannedUsers() {
   useEffect(() => {
     const target = loadMoreRef.current;
 
-    // Stop automatic pagination after a next-page error.
+    // Stop automatic pagination while any query request is active.
+    // This prevents fetchNextPage from cancelling a background refresh
+    // because TanStack Query defaults cancelRefetch to true.
+    //
+    // Also stop automatic pagination after a next-page error.
     // The user can explicitly retry instead.
 
     if (
       !target ||
       !hasNextPage ||
+      isFetching ||
       isFetchingNextPage ||
       hasInitialError ||
       isFetchNextPageError
@@ -224,7 +229,12 @@ export default function BannedUsers() {
       (entries) => {
         const entry = entries[0];
 
-        if (entry.isIntersecting && hasNextPage && !isFetchingNextPage) {
+        if (
+          entry.isIntersecting &&
+          hasNextPage &&
+          !isFetching &&
+          !isFetchingNextPage
+        ) {
           fetchNextPage();
         }
       },
@@ -240,6 +250,7 @@ export default function BannedUsers() {
     return () => observer.disconnect();
   }, [
     hasNextPage,
+    isFetching,
     isFetchingNextPage,
     hasInitialError,
     isFetchNextPageError,
@@ -256,7 +267,7 @@ export default function BannedUsers() {
   };
 
   const handleRetryNextPage = () => {
-    if (isFetchingNextPage || !hasNextPage) return;
+    if (isFetching || isFetchingNextPage || !hasNextPage) return;
 
     fetchNextPage();
   };
@@ -430,37 +441,40 @@ export default function BannedUsers() {
 
               {/* EMPTY STATE */}
 
-              {!isPending && !hasInitialError && users.length === 0 && (
-                <div className="flex flex-col items-center justify-center rounded-[18px] border border-[#e5eaf3] bg-white px-6 py-16 text-center">
-                  <div className="flex h-16 w-16 items-center justify-center rounded-full bg-[#eaf2ff] text-[#0866e8]">
-                    {debouncedSearch ? (
-                      <Search size={29} />
-                    ) : (
-                      <ShieldCheck size={30} />
+              {!isPending &&
+                !hasInitialError &&
+                users.length === 0 &&
+                !hasNextPage && (
+                  <div className="flex flex-col items-center justify-center rounded-[18px] border border-[#e5eaf3] bg-white px-6 py-16 text-center">
+                    <div className="flex h-16 w-16 items-center justify-center rounded-full bg-[#eaf2ff] text-[#0866e8]">
+                      {debouncedSearch ? (
+                        <Search size={29} />
+                      ) : (
+                        <ShieldCheck size={30} />
+                      )}
+                    </div>
+
+                    <h2 className="mt-5 text-xl font-bold text-[#10164d]">
+                      {debouncedSearch ? "No users found" : "No banned users"}
+                    </h2>
+
+                    <p className="mt-2 max-w-md text-sm leading-6 text-[#7b83a0]">
+                      {debouncedSearch
+                        ? "We couldn't find any banned users matching your search. Try another name, email or user ID."
+                        : "There are currently no users with active comment restrictions. All users can participate in comment sections."}
+                    </p>
+
+                    {debouncedSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setSearchInput("")}
+                        className="mt-5 rounded-xl bg-[#eaf2ff] px-5 py-2.5 text-sm font-semibold text-[#0866e8] transition-colors hover:bg-[#dceaff]"
+                      >
+                        Clear search
+                      </button>
                     )}
                   </div>
-
-                  <h2 className="mt-5 text-xl font-bold text-[#10164d]">
-                    {debouncedSearch ? "No users found" : "No banned users"}
-                  </h2>
-
-                  <p className="mt-2 max-w-md text-sm leading-6 text-[#7b83a0]">
-                    {debouncedSearch
-                      ? "We couldn't find any banned users matching your search. Try another name, email or user ID."
-                      : "There are currently no users with active comment restrictions. All users can participate in comment sections."}
-                  </p>
-
-                  {debouncedSearch && (
-                    <button
-                      type="button"
-                      onClick={() => setSearchInput("")}
-                      className="mt-5 rounded-xl bg-[#eaf2ff] px-5 py-2.5 text-sm font-semibold text-[#0866e8] transition-colors hover:bg-[#dceaff]"
-                    >
-                      Clear search
-                    </button>
-                  )}
-                </div>
-              )}
+                )}
 
               {/* BANNED USER CARDS */}
 
@@ -508,7 +522,7 @@ export default function BannedUsers() {
                   <button
                     type="button"
                     onClick={handleRetryNextPage}
-                    disabled={isFetchingNextPage}
+                    disabled={isFetching || isFetchingNextPage}
                     className="mt-4 flex h-10 items-center gap-2 rounded-xl bg-[#0866e8] px-5 text-sm font-semibold text-white transition-colors hover:bg-[#0756c7] disabled:opacity-60"
                   >
                     <RefreshCw size={16} />
