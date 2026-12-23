@@ -250,3 +250,34 @@ export interface ToastStateUser {
   type: ToastTypeUser;
   message: string;
 }
+
+// ============================================================
+// BANNED USERS TYPES
+// ============================================================
+
+export interface BannedUser {
+  userId: string;
+  name: string;
+  email: string;
+  image: string | null;
+  bannedBy: string | null;
+  moderatorName: string | null;
+  reason: string;
+  bannedAt: string;
+  expiresAt: string | null;
+}
+
+export interface BannedUsersResponse {
+  users: BannedUser[];
+  pagination: {
+    limit: number;
+    nextCursor: string | null;
+    hasMore: boolean;
+  };
+}
+
+export interface ToastStateBannedUsers {
+  id: number;
+  type: "success" | "error";
+  message: string;
+}
