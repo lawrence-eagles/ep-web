@@ -50,7 +50,7 @@ https://simpleicons.org/
  -->
 
 <!--
-The code above is my moderation/reports/[reportsId]/comment/page.tsx code. Update the code to implement the UI of the image i uploaded.
+The code above is my moderation/reports/[reportsId]/user/page.tsx code. Update the code to implement the UI of the image i uploaded.
 
 Note I am using Vinext.
 1. Use Tailwind CSS 4
@@ -75,7 +75,7 @@ import it like this and use it: import ModerationHeader from "@/components/moder
 
 
 
-Note I am linking from my moderation queue page to this moderation/reports/[reportsId]/comment/page.tsx page like this:
+Note I am linking from my moderation queue page to this moderation/reports/[reportsId]/user/page.tsx page like this:
 
 <Link
     href={`/moderation/reports/${encodeURIComponent(report.id)}/${encodeURIComponent(report.targetType)}`}
@@ -88,16 +88,14 @@ Note I am linking from my moderation queue page to this moderation/reports/[repo
 
 
 
-13. When the Delete Comment Button is clicked, call the deleteModeratedCommentController controller below:
+13. When the Ban User Button is clicked, call the banUserController controller below:
 
 
 
-14. A toast should be shown when an action is successful or fails.
+14. A toast should be shown when an action is successful or fails. The page  should use its own lightweight toast component, so you don't need to install react-hot-toast or sonner.
+
+15. Add a confirmation dialog before a user gets banned.
 
 
-return a complete production ready moderation/reports/[reportsId]/comment/page.tsx code. do not omit or miss anything.
+return a complete production ready moderation/reports/[reportsId]/user/page.tsx code. do not omit or miss anything.
  -->
-
- <!-- 
-Before a user deletes a comment a modal should be shown for the user to confirm delete or cancel action.
-  -->
