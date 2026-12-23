@@ -516,7 +516,7 @@ export default function BannedUsers() {
 
                   <p className="mt-1 max-w-md text-sm leading-6 text-[#7b83a0]">
                     {users.length > 0
-                      ? "Your previously loaded users are still available. Please try loading the next page again."
+                      ? "Please try loading the next page again."
                       : "No users could be displayed because loading the next page failed. Please try again."}
                   </p>
 
