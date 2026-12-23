@@ -28,7 +28,22 @@ export default function BanConfirmationDialog({
   const dialogRef = useRef<HTMLDivElement>(null);
   const previousActiveElementRef = useRef<HTMLElement | null>(null);
 
+  // Keep the latest callback and loading state without
+  // restarting the dialog lifecycle effect.
+  const onCloseRef = useRef(onClose);
+  const loadingRef = useRef(loading);
+
   const canSubmit = reason.trim().length >= 3 && !loading;
+
+  // Keep refs synchronized with the latest props.
+  useEffect(() => {
+    onCloseRef.current = onClose;
+    loadingRef.current = loading;
+  }, [onClose, loading]);
+
+  // ============================================================
+  // DIALOG LIFECYCLE: INITIAL FOCUS, SCROLL LOCK, RESTORE FOCUS
+  // ============================================================
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -48,8 +63,6 @@ export default function BanConfirmationDialog({
 
     // Get all currently focusable elements inside the dialog.
     const getFocusableElements = () => {
-      if (!dialog) return [];
-
       return Array.from(
         dialog.querySelectorAll<HTMLElement>(
           [
@@ -69,7 +82,7 @@ export default function BanConfirmationDialog({
       );
     };
 
-    // Move focus into the dialog immediately.
+    // Set initial focus only when the dialog opens.
     const focusableElements = getFocusableElements();
 
     if (focusableElements.length > 0) {
@@ -78,12 +91,58 @@ export default function BanConfirmationDialog({
       dialog.focus();
     }
 
-    // Keep keyboard focus inside the dialog.
+    return () => {
+      // Restore the previous body scroll behavior.
+      document.body.style.overflow = previousOverflow;
+
+      // Restore focus to the element that opened the dialog.
+      const previousElement = previousActiveElementRef.current;
+
+      if (previousElement?.isConnected) {
+        previousElement.focus();
+      }
+
+      previousActiveElementRef.current = null;
+    };
+  }, []);
+
+  // ============================================================
+  // KEYBOARD AND FOCUS MANAGEMENT
+  // ============================================================
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+
+    if (!dialog) return;
+
+    // Get all currently focusable elements inside the dialog.
+    const getFocusableElements = () => {
+      return Array.from(
+        dialog.querySelectorAll<HTMLElement>(
+          [
+            "a[href]",
+            "button:not([disabled])",
+            "input:not([disabled])",
+            "textarea:not([disabled])",
+            "select:not([disabled])",
+            '[tabindex]:not([tabindex="-1"])',
+          ].join(","),
+        ),
+      ).filter(
+        (element) =>
+          !element.hasAttribute("hidden") &&
+          element.getAttribute("aria-hidden") !== "true" &&
+          element.getClientRects().length > 0,
+      );
+    };
+
+    // Handle Escape and contain keyboard focus.
     const handleKeyDown = (event: KeyboardEvent) => {
+      // Preserve Escape handling.
       if (event.key === "Escape") {
-        if (!loading) {
+        if (!loadingRef.current) {
           event.preventDefault();
-          onClose();
+          onCloseRef.current();
         }
 
         return;
@@ -142,19 +201,10 @@ export default function BanConfirmationDialog({
     document.addEventListener("focusin", handleFocusIn);
 
     return () => {
-      document.body.style.overflow = previousOverflow;
-
       document.removeEventListener("keydown", handleKeyDown);
       document.removeEventListener("focusin", handleFocusIn);
-
-      // Restore focus to the element that opened the dialog.
-      const previousElement = previousActiveElementRef.current;
-
-      if (previousElement?.isConnected) {
-        previousElement.focus();
-      }
     };
-  }, [loading, onClose]);
+  }, []);
 
   return (
     <div
