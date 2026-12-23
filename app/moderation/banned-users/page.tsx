@@ -504,7 +504,7 @@ export default function BannedUsers() {
 
               {/* NEXT PAGE ERROR */}
 
-              {!hasInitialError && isFetchNextPageError && users.length > 0 && (
+              {!hasInitialError && isFetchNextPageError && (
                 <div className="flex flex-col items-center justify-center rounded-[18px] border border-[#f2d5d5] bg-white px-6 py-8 text-center">
                   <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[#fff0f0] text-[#dc2626]">
                     <AlertCircle size={23} />
@@ -515,8 +515,9 @@ export default function BannedUsers() {
                   </h3>
 
                   <p className="mt-1 max-w-md text-sm leading-6 text-[#7b83a0]">
-                    Your previously loaded users are still available. Please try
-                    loading the next page again.
+                    {users.length > 0
+                      ? "Your previously loaded users are still available. Please try loading the next page again."
+                      : "No users could be displayed because loading the next page failed. Please try again."}
                   </p>
 
                   <button
@@ -553,7 +554,7 @@ export default function BannedUsers() {
                   <div className="flex items-center justify-center gap-2 py-8 text-sm text-[#8991a8]">
                     <CheckCircle2 size={18} className="text-[#159653]" />
 
-                    <span>You&apos;ve reached the end of the list.</span>
+                    <span>You've reached the end of the list.</span>
                   </div>
                 )}
 
