@@ -1,6 +1,7 @@
 "use client";
 
 import type { ModerationHistoryFilters } from "@/types";
+import { useQueryClient } from "@tanstack/react-query";
 
 import React, {
   useCallback,
@@ -114,6 +115,7 @@ function getHttpStatus(error: unknown): number | undefined {
 // ============================================================
 
 export default function History() {
+  const queryClient = useQueryClient();
   // ----------------------------------------------------------
   // FILTER STATES
   // ----------------------------------------------------------
@@ -256,11 +258,18 @@ export default function History() {
 
     setAuthorizationDeniedAt((current) => current ?? Date.now());
 
+    // Remove every cached filter variant. This makes the denial
+    // effective even after this page unmounts and is mounted again.
+    // The prefix matches only moderation-history queries.
+    queryClient.removeQueries({
+      queryKey: ["admin", "moderation-history"],
+    });
+
     // Clear page-level information derived from previously
     // authorized audit records.
     setKnownModerators(new Map());
     setExpandedRows(new Set());
-  }, [hasCurrentAuthorizationError]);
+  }, [hasCurrentAuthorizationError, queryClient]);
 
   // ----------------------------------------------------------
   // CLEAR DENIAL AFTER A SUCCESSFUL CURRENT QUERY FETCH
@@ -821,7 +830,7 @@ export default function History() {
                   <tbody className="divide-y divide-[#edf0f6]">
                     {/* INITIAL LOADING */}
 
-                    {isPending && (
+                    {isPending && !isAuthorizationError && (
                       <tr>
                         <td colSpan={6} className="p-0">
                           <HistorySkeleton />
@@ -831,7 +840,7 @@ export default function History() {
 
                     {/* INITIAL ERROR OR AUTHORIZATION ERROR */}
 
-                    {isError && (!data || isAuthorizationError) && (
+                    {(isAuthorizationError || (isError && !data)) && (
                       <tr>
                         <td colSpan={6}>
                           <div className="flex min-h-[350px] flex-col items-center justify-center px-5 py-12 text-center">
@@ -848,7 +857,11 @@ export default function History() {
                             </h3>
 
                             <p className="mt-2 max-w-md text-sm leading-6 text-[#687397]">
-                              {getErrorMessage(error)}
+                              {isAuthorizationError
+                                ? httpStatus === 401
+                                  ? "Your session has expired. Sign in again to continue reviewing moderation history."
+                                  : "You do not have permission to view moderation history. Contact an administrator if you believe this is a mistake."
+                                : getErrorMessage(error)}
                             </p>
 
                             <button
