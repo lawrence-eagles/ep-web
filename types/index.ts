@@ -331,6 +331,7 @@ export interface ModerationHistoryFilters {
 }
 
 export type ModerationHistoryQueryKey = readonly [
+  "admin",
   "moderation-history",
   ModerationHistoryFilters,
 ];

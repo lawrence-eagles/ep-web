@@ -3,6 +3,7 @@ import type {
   ModerationHistoryResponse,
   ModerationHistoryQueryKey,
 } from "@/types";
+
 import { useInfiniteQuery, type InfiniteData } from "@tanstack/react-query";
 
 import { ApiError } from "@/lib/moderationHistory/helper";
@@ -29,6 +30,23 @@ interface ApiErrorResponse {
   error?: string;
   message?: string;
 }
+
+// ============================================================
+// QUERY KEY
+// ============================================================
+
+// This prefix must match the invalidation used by
+// useUnbanUser and other moderation mutations:
+//
+// ["admin", "moderation-history"]
+
+export const moderationHistoryQueryKey = (
+  filters: ModerationHistoryFilters,
+): ModerationHistoryQueryKey => ["admin", "moderation-history", filters];
+
+// ============================================================
+// MAIN HOOK
+// ============================================================
 
 export const useFetchModerationHistory = (
   filters: ModerationHistoryFilters,
@@ -119,6 +137,10 @@ export const useFetchModerationHistory = (
     return data;
   }
 
+  // ============================================================
+  // REACT QUERY 5: INFINITE QUERY
+  // ============================================================
+
   return useInfiniteQuery<
     ModerationHistoryResponse,
     Error,
@@ -126,7 +148,8 @@ export const useFetchModerationHistory = (
     ModerationHistoryQueryKey,
     ModerationHistoryPageParam
   >({
-    queryKey: ["moderation-history", filters],
+    // Matches useUnbanUser invalidation prefix.
+    queryKey: moderationHistoryQueryKey(filters),
 
     queryFn: ({ pageParam, signal }) =>
       fetchModerationHistory({

@@ -45,6 +45,41 @@ import {
 } from "@/lib/moderationHistory/helper";
 
 // ============================================================
+// STABLE FILTER OPTIONS
+// ============================================================
+
+// These options are independent of the currently loaded pages.
+// Add new action types here whenever new moderation actions
+// are introduced in the backend.
+
+const ACTION_TYPE_OPTIONS = [
+  "comment_deleted",
+  "comment_hidden",
+  "comment_unhidden",
+  "comment_restored",
+  "user_banned",
+  "user_unbanned",
+  "user_blocked",
+  "user_unblocked",
+  "report_reviewed",
+  "report_resolved",
+  "report_dismissed",
+  "content_removed",
+  "content_restored",
+].map((value) => ({
+  value,
+  label: formatActionType(value),
+}));
+
+// Target types are stable and should not depend on the
+// currently loaded moderation history pages.
+
+const TARGET_TYPE_OPTIONS = ["post", "comment", "user"].map((value) => ({
+  value,
+  label: value.charAt(0).toUpperCase() + value.slice(1),
+}));
+
+// ============================================================
 // MAIN COMPONENT
 // ============================================================
 
@@ -64,6 +99,17 @@ export default function History() {
   const [commentId, setCommentId] = useState("");
 
   const [reportId, setReportId] = useState("");
+
+  // ----------------------------------------------------------
+  // MODERATOR OPTIONS CACHE
+  // ----------------------------------------------------------
+
+  // Preserve moderator choices discovered from previously loaded
+  // pages, even when the current filters remove those pages.
+
+  const [knownModerators, setKnownModerators] = useState<Map<string, string>>(
+    () => new Map(),
+  );
 
   // ----------------------------------------------------------
   // METADATA EXPANSION
@@ -138,52 +184,132 @@ export default function History() {
   }, [data]);
 
   // ----------------------------------------------------------
-  // DERIVE FILTER OPTIONS FROM LOADED ACTIONS
+  // PRESERVE DISCOVERED MODERATORS
   // ----------------------------------------------------------
 
-  const actionOptions = useMemo(() => {
-    const values = new Set(actions.map((action) => action.actionType));
-
-    if (actionType) {
-      values.add(actionType);
+  useEffect(() => {
+    if (actions.length === 0) {
+      return;
     }
 
-    return Array.from(values)
-      .sort()
-      .map((value) => ({
+    setKnownModerators((previous) => {
+      const next = new Map(previous);
+
+      let changed = false;
+
+      for (const action of actions) {
+        if (!action.moderator) {
+          continue;
+        }
+
+        const moderator = action.moderator;
+
+        const label = moderator.name || moderator.email || moderator.id;
+
+        if (next.get(moderator.id) !== label) {
+          next.set(moderator.id, label);
+          changed = true;
+        }
+      }
+
+      return changed ? next : previous;
+    });
+  }, [actions]);
+
+  // ----------------------------------------------------------
+  // ACTION FILTER OPTIONS
+  // ----------------------------------------------------------
+
+  // Keep stable choices available regardless of pagination,
+  // active search terms, or currently selected filters.
+
+  const actionOptions = useMemo(() => {
+    const values = new Map(
+      ACTION_TYPE_OPTIONS.map((option) => [option.value, option.label]),
+    );
+
+    // Retain any action types returned by the backend that
+    // haven't yet been added to the predefined list.
+
+    for (const action of actions) {
+      if (!values.has(action.actionType)) {
+        values.set(action.actionType, formatActionType(action.actionType));
+      }
+    }
+
+    // Always retain the selected value.
+
+    if (actionType && !values.has(actionType)) {
+      values.set(actionType, formatActionType(actionType));
+    }
+
+    return Array.from(values.entries())
+      .map(([value, label]) => ({
         value,
-        label: formatActionType(value),
-      }));
+        label,
+      }))
+      .sort((a, b) => a.label.localeCompare(b.label));
   }, [actions, actionType]);
 
-  const targetOptions = useMemo(() => {
-    const values = new Set(actions.map((action) => action.target.type));
+  // ----------------------------------------------------------
+  // TARGET FILTER OPTIONS
+  // ----------------------------------------------------------
 
-    if (targetType) {
-      values.add(targetType);
+  const targetOptions = useMemo(() => {
+    const values = new Map(
+      TARGET_TYPE_OPTIONS.map((option) => [option.value, option.label]),
+    );
+
+    // Include additional target types returned by the backend.
+
+    for (const action of actions) {
+      const value = action.target.type;
+
+      if (!values.has(value)) {
+        values.set(value, value.charAt(0).toUpperCase() + value.slice(1));
+      }
     }
 
-    return Array.from(values)
-      .sort()
-      .map((value) => ({
+    // Preserve a selected value even if it isn't in the
+    // predefined options.
+
+    if (targetType && !values.has(targetType)) {
+      values.set(
+        targetType,
+        targetType.charAt(0).toUpperCase() + targetType.slice(1),
+      );
+    }
+
+    return Array.from(values.entries())
+      .map(([value, label]) => ({
         value,
-        label: value.charAt(0).toUpperCase() + value.slice(1),
-      }));
+        label,
+      }))
+      .sort((a, b) => a.label.localeCompare(b.label));
   }, [actions, targetType]);
 
+  // ----------------------------------------------------------
+  // MODERATOR FILTER OPTIONS
+  // ----------------------------------------------------------
+
   const moderatorOptions = useMemo(() => {
-    const moderators = new Map<string, string>();
+    const moderators = new Map(knownModerators);
+
+    // Include moderators from currently loaded pages.
 
     for (const action of actions) {
       if (action.moderator) {
+        const moderator = action.moderator;
+
         moderators.set(
-          action.moderator.id,
-          action.moderator.name ||
-            action.moderator.email ||
-            action.moderator.id,
+          moderator.id,
+          moderator.name || moderator.email || moderator.id,
         );
       }
     }
+
+    // Preserve the currently selected moderator even when
+    // the current result pages don't contain that moderator.
 
     if (moderatorId && !moderators.has(moderatorId)) {
       moderators.set(moderatorId, moderatorId);
@@ -195,7 +321,7 @@ export default function History() {
         label,
       }))
       .sort((a, b) => a.label.localeCompare(b.label));
-  }, [actions, moderatorId]);
+  }, [actions, knownModerators, moderatorId]);
 
   // ----------------------------------------------------------
   // FILTER STATUS
@@ -245,14 +371,14 @@ export default function History() {
   // ----------------------------------------------------------
   // INFINITE SCROLL
   //
-  // Automatically fetch the next page when the sentinel
-  // enters the viewport.
+  // Do not start pagination while another query operation
+  // (including a background refetch) is in progress.
   // ----------------------------------------------------------
 
   useEffect(() => {
     const element = loadMoreRef.current;
 
-    if (!element || !hasNextPage || isFetchingNextPage) {
+    if (!element || !hasNextPage || isFetching || isFetchingNextPage) {
       return;
     }
 
@@ -260,7 +386,12 @@ export default function History() {
       (entries) => {
         const entry = entries[0];
 
-        if (entry.isIntersecting && hasNextPage && !isFetchingNextPage) {
+        if (
+          entry.isIntersecting &&
+          hasNextPage &&
+          !isFetching &&
+          !isFetchingNextPage
+        ) {
           void fetchNextPage();
         }
       },
@@ -276,23 +407,35 @@ export default function History() {
     return () => {
       observer.disconnect();
     };
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage, actions.length]);
+  }, [
+    hasNextPage,
+    isFetching,
+    isFetchingNextPage,
+    fetchNextPage,
+    actions.length,
+  ]);
 
   // ----------------------------------------------------------
   // RETRY NEXT PAGE
   // ----------------------------------------------------------
 
   const handleRetryNextPage = useCallback(() => {
+    if (isFetching) {
+      return;
+    }
+
     void fetchNextPage();
-  }, [fetchNextPage]);
+  }, [fetchNextPage, isFetching]);
 
   // ----------------------------------------------------------
   // MANUAL LOAD MORE
   // ----------------------------------------------------------
 
   const handleLoadMore = useCallback(() => {
-    void fetchNextPage();
-  }, [fetchNextPage]);
+    if (!isFetching && hasNextPage) {
+      void fetchNextPage();
+    }
+  }, [fetchNextPage, hasNextPage, isFetching]);
 
   // ----------------------------------------------------------
   // RENDER
@@ -520,7 +663,7 @@ export default function History() {
                       </tr>
                     )}
 
-                    {/* ERROR STATE */}
+                    {/* INITIAL ERROR STATE */}
 
                     {isError && !data && (
                       <tr>
@@ -573,8 +716,14 @@ export default function History() {
                     {actions.map((action) => {
                       const isExpanded = expandedRows.has(action.id);
 
-                      const moderatorName =
-                        action.moderator?.name || "Deleted moderator";
+                      // Distinguish deleted moderators from moderators
+                      // whose name is simply unavailable.
+
+                      const moderatorName = action.moderator
+                        ? action.moderator.name ||
+                          action.moderator.email ||
+                          action.moderator.id
+                        : "Deleted moderator";
 
                       return (
                         <React.Fragment key={action.id}>
@@ -861,10 +1010,44 @@ export default function History() {
 
               {/* =============================================
                   INFINITE SCROLL FOOTER
+
+                  IMPORTANT:
+                  Do not use !isError here because React Query
+                  can set isError after a failed next-page fetch
+                  while previously loaded data still exists.
               ============================================= */}
 
-              {!isPending && !isError && actions.length > 0 && (
+              {!isPending && actions.length > 0 && (
                 <div className="border-t border-[#e6eaf3]">
+                  {/* BACKGROUND REFETCH ERROR */}
+
+                  {isError && !isFetchNextPageError && (
+                    <div
+                      className="flex flex-wrap items-center justify-center gap-3 border-b border-[#e6eaf3] px-4 py-4"
+                      role="alert"
+                    >
+                      <AlertCircle size={19} className="text-red-500" />
+
+                      <span className="text-sm text-[#687397]">
+                        Unable to refresh moderation history. Previously loaded
+                        actions are still available.
+                      </span>
+
+                      <button
+                        type="button"
+                        onClick={() => void refetch()}
+                        disabled={isFetching}
+                        className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold text-[#0866e8] transition-colors hover:bg-[#edf4ff] disabled:opacity-50"
+                      >
+                        <RefreshCw
+                          size={15}
+                          className={isFetching ? "animate-spin" : ""}
+                        />
+                        Try again
+                      </button>
+                    </div>
+                  )}
+
                   {/* NEXT PAGE LOADING */}
 
                   {isFetchingNextPage && (
@@ -885,7 +1068,10 @@ export default function History() {
                   {/* NEXT PAGE ERROR */}
 
                   {isFetchNextPageError && (
-                    <div className="flex flex-wrap items-center justify-center gap-3 px-4 py-4">
+                    <div
+                      className="flex flex-wrap items-center justify-center gap-3 px-4 py-4"
+                      role="alert"
+                    >
                       <AlertCircle size={19} className="text-red-500" />
 
                       <span className="text-sm text-[#687397]">
@@ -895,7 +1081,7 @@ export default function History() {
                       <button
                         type="button"
                         onClick={handleRetryNextPage}
-                        disabled={isFetchingNextPage}
+                        disabled={isFetching}
                         className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold text-[#0866e8] transition-colors hover:bg-[#edf4ff] disabled:opacity-50"
                       >
                         <RefreshCw size={15} />
