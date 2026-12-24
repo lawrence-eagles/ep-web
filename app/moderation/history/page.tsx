@@ -80,6 +80,36 @@ const TARGET_TYPE_OPTIONS = ["post", "comment", "user"].map((value) => ({
 }));
 
 // ============================================================
+// AUTHORIZATION ERROR DETECTION
+// ============================================================
+
+/**
+ * Extracts an HTTP status from the error shapes commonly used
+ * by fetch wrappers and API error classes.
+ *
+ * The history page uses this to avoid displaying cached audit
+ * records after the API denies access with 401 or 403.
+ */
+function getHttpStatus(error: unknown): number | undefined {
+  if (!error || typeof error !== "object") {
+    return undefined;
+  }
+
+  const candidate = error as {
+    status?: unknown;
+    statusCode?: unknown;
+    response?: {
+      status?: unknown;
+    };
+  };
+
+  const status =
+    candidate.status ?? candidate.statusCode ?? candidate.response?.status;
+
+  return typeof status === "number" ? status : undefined;
+}
+
+// ============================================================
 // MAIN COMPONENT
 // ============================================================
 
@@ -106,6 +136,8 @@ export default function History() {
 
   // Preserve moderator choices discovered from previously loaded
   // pages, even when the current filters remove those pages.
+  //
+  // This cache is suppressed when the API returns 401 or 403.
 
   const [knownModerators, setKnownModerators] = useState<Map<string, string>>(
     () => new Map(),
@@ -176,6 +208,15 @@ export default function History() {
   } = useFetchModerationHistory(filters);
 
   // ----------------------------------------------------------
+  // AUTHORIZATION STATUS
+  // ----------------------------------------------------------
+
+  const httpStatus = getHttpStatus(error);
+
+  const isAuthorizationError =
+    isError && (httpStatus === 401 || httpStatus === 403);
+
+  // ----------------------------------------------------------
   // FLATTEN PAGINATED RESULTS
   // ----------------------------------------------------------
 
@@ -183,11 +224,22 @@ export default function History() {
     return data?.pages.flatMap((page) => page.actions) ?? [];
   }, [data]);
 
+  // Never render cached audit records after an authorization
+  // denial, including when the denial happens during pagination.
+
+  const displayActions = isAuthorizationError ? [] : actions;
+
   // ----------------------------------------------------------
   // PRESERVE DISCOVERED MODERATORS
   // ----------------------------------------------------------
 
   useEffect(() => {
+    if (isAuthorizationError) {
+      setKnownModerators(new Map());
+      setExpandedRows(new Set());
+      return;
+    }
+
     if (actions.length === 0) {
       return;
     }
@@ -214,7 +266,7 @@ export default function History() {
 
       return changed ? next : previous;
     });
-  }, [actions]);
+  }, [actions, isAuthorizationError]);
 
   // ----------------------------------------------------------
   // ACTION FILTER OPTIONS
@@ -231,7 +283,7 @@ export default function History() {
     // Retain any action types returned by the backend that
     // haven't yet been added to the predefined list.
 
-    for (const action of actions) {
+    for (const action of displayActions) {
       if (!values.has(action.actionType)) {
         values.set(action.actionType, formatActionType(action.actionType));
       }
@@ -249,7 +301,7 @@ export default function History() {
         label,
       }))
       .sort((a, b) => a.label.localeCompare(b.label));
-  }, [actions, actionType]);
+  }, [displayActions, actionType]);
 
   // ----------------------------------------------------------
   // TARGET FILTER OPTIONS
@@ -262,7 +314,7 @@ export default function History() {
 
     // Include additional target types returned by the backend.
 
-    for (const action of actions) {
+    for (const action of displayActions) {
       const value = action.target.type;
 
       if (!values.has(value)) {
@@ -286,18 +338,23 @@ export default function History() {
         label,
       }))
       .sort((a, b) => a.label.localeCompare(b.label));
-  }, [actions, targetType]);
+  }, [displayActions, targetType]);
 
   // ----------------------------------------------------------
   // MODERATOR FILTER OPTIONS
   // ----------------------------------------------------------
 
   const moderatorOptions = useMemo(() => {
-    const moderators = new Map(knownModerators);
+    // Do not expose moderator names retained from cached history
+    // after an authorization denial.
 
-    // Include moderators from currently loaded pages.
+    const moderators = isAuthorizationError
+      ? new Map<string, string>()
+      : new Map(knownModerators);
 
-    for (const action of actions) {
+    // Include moderators from currently displayed pages.
+
+    for (const action of displayActions) {
       if (action.moderator) {
         const moderator = action.moderator;
 
@@ -321,7 +378,7 @@ export default function History() {
         label,
       }))
       .sort((a, b) => a.label.localeCompare(b.label));
-  }, [actions, knownModerators, moderatorId]);
+  }, [displayActions, knownModerators, moderatorId, isAuthorizationError]);
 
   // ----------------------------------------------------------
   // FILTER STATUS
@@ -378,7 +435,13 @@ export default function History() {
   useEffect(() => {
     const element = loadMoreRef.current;
 
-    if (!element || !hasNextPage || isFetching || isFetchingNextPage) {
+    if (
+      !element ||
+      !hasNextPage ||
+      isFetching ||
+      isFetchingNextPage ||
+      isAuthorizationError
+    ) {
       return;
     }
 
@@ -390,7 +453,8 @@ export default function History() {
           entry.isIntersecting &&
           hasNextPage &&
           !isFetching &&
-          !isFetchingNextPage
+          !isFetchingNextPage &&
+          !isAuthorizationError
         ) {
           void fetchNextPage();
         }
@@ -411,8 +475,9 @@ export default function History() {
     hasNextPage,
     isFetching,
     isFetchingNextPage,
+    isAuthorizationError,
     fetchNextPage,
-    actions.length,
+    displayActions.length,
   ]);
 
   // ----------------------------------------------------------
@@ -420,22 +485,34 @@ export default function History() {
   // ----------------------------------------------------------
 
   const handleRetryNextPage = useCallback(() => {
-    if (isFetching) {
+    if (isFetching || isAuthorizationError) {
       return;
     }
 
     void fetchNextPage();
-  }, [fetchNextPage, isFetching]);
+  }, [fetchNextPage, isFetching, isAuthorizationError]);
 
   // ----------------------------------------------------------
   // MANUAL LOAD MORE
   // ----------------------------------------------------------
 
   const handleLoadMore = useCallback(() => {
-    if (!isFetching && hasNextPage) {
+    if (!isFetching && hasNextPage && !isAuthorizationError) {
       void fetchNextPage();
     }
-  }, [fetchNextPage, hasNextPage, isFetching]);
+  }, [fetchNextPage, hasNextPage, isFetching, isAuthorizationError]);
+
+  // ----------------------------------------------------------
+  // RETRY HISTORY REFRESH
+  // ----------------------------------------------------------
+
+  const handleRetryRefresh = useCallback(() => {
+    if (isFetching) {
+      return;
+    }
+
+    void refetch();
+  }, [isFetching, refetch]);
 
   // ----------------------------------------------------------
   // RENDER
@@ -663,9 +740,9 @@ export default function History() {
                       </tr>
                     )}
 
-                    {/* INITIAL ERROR STATE */}
+                    {/* INITIAL ERROR OR AUTHORIZATION ERROR */}
 
-                    {isError && !data && (
+                    {isError && (!data || isAuthorizationError) && (
                       <tr>
                         <td colSpan={6}>
                           <div className="flex min-h-[350px] flex-col items-center justify-center px-5 py-12 text-center">
@@ -674,7 +751,11 @@ export default function History() {
                             </div>
 
                             <h3 className="text-lg font-bold text-[#10164d]">
-                              Unable to load moderation history
+                              {isAuthorizationError
+                                ? httpStatus === 401
+                                  ? "Session expired"
+                                  : "Access denied"
+                                : "Unable to load moderation history"}
                             </h3>
 
                             <p className="mt-2 max-w-md text-sm leading-6 text-[#687397]">
@@ -683,7 +764,7 @@ export default function History() {
 
                             <button
                               type="button"
-                              onClick={() => void refetch()}
+                              onClick={handleRetryRefresh}
                               disabled={isFetching}
                               className="mt-5 inline-flex items-center gap-2 rounded-lg bg-[#0866e8] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#0757c7] disabled:cursor-not-allowed disabled:opacity-60"
                             >
@@ -698,312 +779,366 @@ export default function History() {
                       </tr>
                     )}
 
+                    {/* BACKGROUND REFRESH ERROR WITH EMPTY CACHED DATA */}
+
+                    {isError &&
+                      Boolean(data) &&
+                      !isAuthorizationError &&
+                      actions.length === 0 && (
+                        <tr>
+                          <td colSpan={6}>
+                            <div
+                              className="flex min-h-[250px] flex-col items-center justify-center px-5 py-12 text-center"
+                              role="alert"
+                            >
+                              <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-red-50">
+                                <AlertCircle
+                                  size={27}
+                                  className="text-red-500"
+                                />
+                              </div>
+
+                              <h3 className="text-lg font-bold text-[#10164d]">
+                                Unable to refresh moderation history
+                              </h3>
+
+                              <p className="mt-2 max-w-md text-sm leading-6 text-[#687397]">
+                                {getErrorMessage(error)}
+                              </p>
+
+                              <button
+                                type="button"
+                                onClick={handleRetryRefresh}
+                                disabled={isFetching}
+                                className="mt-5 inline-flex items-center gap-2 rounded-lg bg-[#0866e8] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#0757c7] disabled:cursor-not-allowed disabled:opacity-60"
+                              >
+                                <RefreshCw
+                                  size={16}
+                                  className={isFetching ? "animate-spin" : ""}
+                                />
+                                Try again
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+
                     {/* EMPTY STATE */}
 
-                    {!isPending && !isError && actions.length === 0 && (
-                      <tr>
-                        <td colSpan={6} className="p-0">
-                          <EmptyHistory
-                            filtered={hasActiveFilters}
-                            onClear={clearFilters}
-                          />
-                        </td>
-                      </tr>
-                    )}
+                    {!isPending &&
+                      !isError &&
+                      !isAuthorizationError &&
+                      displayActions.length === 0 && (
+                        <tr>
+                          <td colSpan={6} className="p-0">
+                            <EmptyHistory
+                              filtered={hasActiveFilters}
+                              onClear={clearFilters}
+                            />
+                          </td>
+                        </tr>
+                      )}
 
                     {/* ACTION ROWS */}
 
-                    {actions.map((action) => {
-                      const isExpanded = expandedRows.has(action.id);
+                    {!isAuthorizationError &&
+                      displayActions.map((action) => {
+                        const isExpanded = expandedRows.has(action.id);
 
-                      // Distinguish deleted moderators from moderators
-                      // whose name is simply unavailable.
+                        // Distinguish deleted moderators from moderators
+                        // whose name is simply unavailable.
 
-                      const moderatorName = action.moderator
-                        ? action.moderator.name ||
-                          action.moderator.email ||
-                          action.moderator.id
-                        : "Deleted moderator";
+                        const moderatorName = action.moderator
+                          ? action.moderator.name ||
+                            action.moderator.email ||
+                            action.moderator.id
+                          : "Deleted moderator";
 
-                      return (
-                        <React.Fragment key={action.id}>
-                          <tr
-                            className={`min-h-[72px] transition-colors hover:bg-[#f8faff] ${
-                              isExpanded ? "bg-[#f8faff]" : ""
-                            }`}
-                          >
-                            {/* MODERATOR */}
-
-                            <td className="px-4 py-3">
-                              <div className="flex min-w-0 items-center gap-3">
-                                <ModeratorAvatar
-                                  name={action.moderator?.name}
-                                  image={action.moderator?.image}
-                                />
-
-                                <div className="min-w-0">
-                                  <p className="truncate text-[14px] font-semibold text-[#10164d]">
-                                    {moderatorName}
-                                  </p>
-
-                                  <p className="mt-0.5 truncate text-[12px] text-[#647092]">
-                                    {action.moderator?.email ||
-                                      "Moderator unavailable"}
-                                  </p>
-                                </div>
-                              </div>
-                            </td>
-
-                            {/* ACTION */}
-
-                            <td className="px-4 py-3">
-                              <div className="min-w-0">
-                                <p
-                                  className="truncate text-[14px] font-bold text-[#080d52]"
-                                  title={action.actionType}
-                                >
-                                  {action.actionType}
-                                </p>
-
-                                {action.commentId && (
-                                  <p
-                                    className="mt-0.5 truncate text-[12px] text-[#647092]"
-                                    title={action.commentId}
-                                  >
-                                    Comment ID: {truncateId(action.commentId)}
-                                  </p>
-                                )}
-
-                                {!action.commentId && action.reportId && (
-                                  <p
-                                    className="mt-0.5 truncate text-[12px] text-[#647092]"
-                                    title={action.reportId}
-                                  >
-                                    Report ID: {truncateId(action.reportId)}
-                                  </p>
-                                )}
-                              </div>
-                            </td>
-
-                            {/* TARGET */}
-
-                            <td className="px-4 py-3">
-                              <div className="min-w-0">
-                                <p className="truncate text-[14px] font-semibold text-[#10164d]">
-                                  {action.target.type}
-                                </p>
-
-                                <p
-                                  className="mt-0.5 truncate text-[12px] text-[#647092]"
-                                  title={action.target.id}
-                                >
-                                  {truncateId(action.target.id)}
-                                </p>
-                              </div>
-                            </td>
-
-                            {/* REASON */}
-
-                            <td className="px-4 py-3">
-                              <p
-                                className="line-clamp-2 text-[14px] leading-5 text-[#10164d]"
-                                title={action.reason || ""}
-                              >
-                                {action.reason || "No reason provided"}
-                              </p>
-                            </td>
-
-                            {/* DATE */}
-
-                            <td className="px-4 py-3">
-                              <p className="text-[14px] font-medium text-[#10164d]">
-                                {formatDate(action.createdAt)}
-                              </p>
-
-                              <p className="mt-0.5 text-[13px] text-[#10164d]">
-                                {formatTime(action.createdAt)}
-                              </p>
-                            </td>
-
-                            {/* METADATA BUTTON */}
-
-                            <td className="px-3 py-3">
-                              <button
-                                type="button"
-                                onClick={() => toggleMetadata(action.id)}
-                                aria-expanded={isExpanded}
-                                aria-controls={`metadata-${action.id}`}
-                                className="flex w-full items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-[13px] font-medium text-[#0866e8] transition-colors hover:bg-[#edf4ff]"
-                              >
-                                <ChevronDown
-                                  size={19}
-                                  className={`shrink-0 transition-transform duration-200 ${
-                                    isExpanded ? "rotate-180" : ""
-                                  }`}
-                                />
-
-                                <span>{isExpanded ? "Hide" : "Metadata"}</span>
-                              </button>
-                            </td>
-                          </tr>
-
-                          {/* EXPANDED METADATA */}
-
-                          {isExpanded && (
+                        return (
+                          <React.Fragment key={action.id}>
                             <tr
-                              id={`metadata-${action.id}`}
-                              className="bg-[#f8faff]"
+                              className={`min-h-[72px] transition-colors hover:bg-[#f8faff] ${
+                                isExpanded ? "bg-[#f8faff]" : ""
+                              }`}
                             >
-                              <td
-                                colSpan={6}
-                                className="border-t border-[#e6eaf3] px-5 py-5"
-                              >
-                                <div className="rounded-xl border border-[#e1e8f5] bg-white p-4 sm:p-5">
-                                  <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                                    <div>
-                                      <h3 className="text-sm font-bold text-[#10164d]">
-                                        Moderation Action Details
-                                      </h3>
+                              {/* MODERATOR */}
 
-                                      <p className="mt-1 text-xs text-[#687397]">
-                                        Complete information about this recorded
-                                        action.
-                                      </p>
-                                    </div>
+                              <td className="px-4 py-3">
+                                <div className="flex min-w-0 items-center gap-3">
+                                  <ModeratorAvatar
+                                    name={action.moderator?.name}
+                                    image={action.moderator?.image}
+                                  />
 
-                                    <button
-                                      type="button"
-                                      onClick={() => toggleMetadata(action.id)}
-                                      aria-label="Close metadata"
-                                      className="rounded-lg p-2 text-[#647092] transition-colors hover:bg-[#edf4ff] hover:text-[#0866e8]"
-                                    >
-                                      <X size={18} />
-                                    </button>
-                                  </div>
-
-                                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                                    <div>
-                                      <p className="text-xs font-medium text-[#687397]">
-                                        Action ID
-                                      </p>
-
-                                      <p className="mt-1 break-all text-sm font-medium text-[#10164d]">
-                                        {action.id}
-                                      </p>
-                                    </div>
-
-                                    <div>
-                                      <p className="text-xs font-medium text-[#687397]">
-                                        Moderator ID
-                                      </p>
-
-                                      <p className="mt-1 break-all text-sm font-medium text-[#10164d]">
-                                        {action.moderator?.id || "Unavailable"}
-                                      </p>
-                                    </div>
-
-                                    <div>
-                                      <p className="text-xs font-medium text-[#687397]">
-                                        Action Type
-                                      </p>
-
-                                      <p className="mt-1 break-words text-sm font-medium text-[#10164d]">
-                                        {action.actionType}
-                                      </p>
-                                    </div>
-
-                                    <div>
-                                      <p className="text-xs font-medium text-[#687397]">
-                                        Target Type
-                                      </p>
-
-                                      <p className="mt-1 text-sm font-medium text-[#10164d]">
-                                        {action.target.type}
-                                      </p>
-                                    </div>
-
-                                    <div>
-                                      <p className="text-xs font-medium text-[#687397]">
-                                        Target ID
-                                      </p>
-
-                                      <p className="mt-1 break-all text-sm font-medium text-[#10164d]">
-                                        {action.target.id}
-                                      </p>
-                                    </div>
-
-                                    <div>
-                                      <p className="text-xs font-medium text-[#687397]">
-                                        Comment ID
-                                      </p>
-
-                                      <p className="mt-1 break-all text-sm font-medium text-[#10164d]">
-                                        {action.commentId || "N/A"}
-                                      </p>
-                                    </div>
-
-                                    <div>
-                                      <p className="text-xs font-medium text-[#687397]">
-                                        Report ID
-                                      </p>
-
-                                      <p className="mt-1 break-all text-sm font-medium text-[#10164d]">
-                                        {action.reportId || "N/A"}
-                                      </p>
-                                    </div>
-
-                                    <div>
-                                      <p className="text-xs font-medium text-[#687397]">
-                                        Created At
-                                      </p>
-
-                                      <p className="mt-1 text-sm font-medium text-[#10164d]">
-                                        {formatDateTime(action.createdAt)}
-                                      </p>
-                                    </div>
-                                  </div>
-
-                                  {/* REASON */}
-
-                                  <div className="mt-5 border-t border-[#edf0f6] pt-4">
-                                    <p className="text-xs font-semibold text-[#687397]">
-                                      Moderation Reason
+                                  <div className="min-w-0">
+                                    <p className="truncate text-[14px] font-semibold text-[#10164d]">
+                                      {moderatorName}
                                     </p>
 
-                                    <p className="mt-2 text-sm leading-6 text-[#10164d]">
-                                      {action.reason || "No reason provided"}
+                                    <p className="mt-0.5 truncate text-[12px] text-[#647092]">
+                                      {action.moderator?.email ||
+                                        "Moderator unavailable"}
                                     </p>
-                                  </div>
-
-                                  {/* METADATA JSON */}
-
-                                  <div className="mt-5 border-t border-[#edf0f6] pt-4">
-                                    <p className="mb-3 text-xs font-semibold text-[#687397]">
-                                      Additional Metadata
-                                    </p>
-
-                                    {action.metadata &&
-                                    Object.keys(action.metadata).length > 0 ? (
-                                      <pre className="max-h-[350px] overflow-auto rounded-lg border border-[#e6eaf3] bg-[#f7f9fd] p-4 text-xs leading-6 break-words whitespace-pre-wrap text-[#33416d]">
-                                        {JSON.stringify(
-                                          action.metadata,
-                                          null,
-                                          2,
-                                        )}
-                                      </pre>
-                                    ) : (
-                                      <p className="rounded-lg bg-[#f7f9fd] px-4 py-3 text-sm text-[#687397]">
-                                        No additional metadata available.
-                                      </p>
-                                    )}
                                   </div>
                                 </div>
                               </td>
+
+                              {/* ACTION */}
+
+                              <td className="px-4 py-3">
+                                <div className="min-w-0">
+                                  <p
+                                    className="truncate text-[14px] font-bold text-[#080d52]"
+                                    title={action.actionType}
+                                  >
+                                    {action.actionType}
+                                  </p>
+
+                                  {action.commentId && (
+                                    <p
+                                      className="mt-0.5 truncate text-[12px] text-[#647092]"
+                                      title={action.commentId}
+                                    >
+                                      Comment ID: {truncateId(action.commentId)}
+                                    </p>
+                                  )}
+
+                                  {!action.commentId && action.reportId && (
+                                    <p
+                                      className="mt-0.5 truncate text-[12px] text-[#647092]"
+                                      title={action.reportId}
+                                    >
+                                      Report ID: {truncateId(action.reportId)}
+                                    </p>
+                                  )}
+                                </div>
+                              </td>
+
+                              {/* TARGET */}
+
+                              <td className="px-4 py-3">
+                                <div className="min-w-0">
+                                  <p className="truncate text-[14px] font-semibold text-[#10164d]">
+                                    {action.target.type}
+                                  </p>
+
+                                  <p
+                                    className="mt-0.5 truncate text-[12px] text-[#647092]"
+                                    title={action.target.id}
+                                  >
+                                    {truncateId(action.target.id)}
+                                  </p>
+                                </div>
+                              </td>
+
+                              {/* REASON */}
+
+                              <td className="px-4 py-3">
+                                <p
+                                  className="line-clamp-2 text-[14px] leading-5 text-[#10164d]"
+                                  title={action.reason || ""}
+                                >
+                                  {action.reason || "No reason provided"}
+                                </p>
+                              </td>
+
+                              {/* DATE */}
+
+                              <td className="px-4 py-3">
+                                <p className="text-[14px] font-medium text-[#10164d]">
+                                  {formatDate(action.createdAt)}
+                                </p>
+
+                                <p className="mt-0.5 text-[13px] text-[#10164d]">
+                                  {formatTime(action.createdAt)}
+                                </p>
+                              </td>
+
+                              {/* METADATA BUTTON */}
+
+                              <td className="px-3 py-3">
+                                <button
+                                  type="button"
+                                  onClick={() => toggleMetadata(action.id)}
+                                  aria-expanded={isExpanded}
+                                  aria-controls={`metadata-${action.id}`}
+                                  className="flex w-full items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-[13px] font-medium text-[#0866e8] transition-colors hover:bg-[#edf4ff]"
+                                >
+                                  <ChevronDown
+                                    size={19}
+                                    className={`shrink-0 transition-transform duration-200 ${
+                                      isExpanded ? "rotate-180" : ""
+                                    }`}
+                                  />
+
+                                  <span>
+                                    {isExpanded ? "Hide" : "Metadata"}
+                                  </span>
+                                </button>
+                              </td>
                             </tr>
-                          )}
-                        </React.Fragment>
-                      );
-                    })}
+
+                            {/* EXPANDED METADATA */}
+
+                            {isExpanded && (
+                              <tr
+                                id={`metadata-${action.id}`}
+                                className="bg-[#f8faff]"
+                              >
+                                <td
+                                  colSpan={6}
+                                  className="border-t border-[#e6eaf3] px-5 py-5"
+                                >
+                                  <div className="rounded-xl border border-[#e1e8f5] bg-white p-4 sm:p-5">
+                                    <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                                      <div>
+                                        <h3 className="text-sm font-bold text-[#10164d]">
+                                          Moderation Action Details
+                                        </h3>
+
+                                        <p className="mt-1 text-xs text-[#687397]">
+                                          Complete information about this
+                                          recorded action.
+                                        </p>
+                                      </div>
+
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          toggleMetadata(action.id)
+                                        }
+                                        aria-label="Close metadata"
+                                        className="rounded-lg p-2 text-[#647092] transition-colors hover:bg-[#edf4ff] hover:text-[#0866e8]"
+                                      >
+                                        <X size={18} />
+                                      </button>
+                                    </div>
+
+                                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                                      <div>
+                                        <p className="text-xs font-medium text-[#687397]">
+                                          Action ID
+                                        </p>
+
+                                        <p className="mt-1 break-all text-sm font-medium text-[#10164d]">
+                                          {action.id}
+                                        </p>
+                                      </div>
+
+                                      <div>
+                                        <p className="text-xs font-medium text-[#687397]">
+                                          Moderator ID
+                                        </p>
+
+                                        <p className="mt-1 break-all text-sm font-medium text-[#10164d]">
+                                          {action.moderator?.id ||
+                                            "Unavailable"}
+                                        </p>
+                                      </div>
+
+                                      <div>
+                                        <p className="text-xs font-medium text-[#687397]">
+                                          Action Type
+                                        </p>
+
+                                        <p className="mt-1 break-words text-sm font-medium text-[#10164d]">
+                                          {action.actionType}
+                                        </p>
+                                      </div>
+
+                                      <div>
+                                        <p className="text-xs font-medium text-[#687397]">
+                                          Target Type
+                                        </p>
+
+                                        <p className="mt-1 text-sm font-medium text-[#10164d]">
+                                          {action.target.type}
+                                        </p>
+                                      </div>
+
+                                      <div>
+                                        <p className="text-xs font-medium text-[#687397]">
+                                          Target ID
+                                        </p>
+
+                                        <p className="mt-1 break-all text-sm font-medium text-[#10164d]">
+                                          {action.target.id}
+                                        </p>
+                                      </div>
+
+                                      <div>
+                                        <p className="text-xs font-medium text-[#687397]">
+                                          Comment ID
+                                        </p>
+
+                                        <p className="mt-1 break-all text-sm font-medium text-[#10164d]">
+                                          {action.commentId || "N/A"}
+                                        </p>
+                                      </div>
+
+                                      <div>
+                                        <p className="text-xs font-medium text-[#687397]">
+                                          Report ID
+                                        </p>
+
+                                        <p className="mt-1 break-all text-sm font-medium text-[#10164d]">
+                                          {action.reportId || "N/A"}
+                                        </p>
+                                      </div>
+
+                                      <div>
+                                        <p className="text-xs font-medium text-[#687397]">
+                                          Created At
+                                        </p>
+
+                                        <p className="mt-1 text-sm font-medium text-[#10164d]">
+                                          {formatDateTime(action.createdAt)}
+                                        </p>
+                                      </div>
+                                    </div>
+
+                                    {/* REASON */}
+
+                                    <div className="mt-5 border-t border-[#edf0f6] pt-4">
+                                      <p className="text-xs font-semibold text-[#687397]">
+                                        Moderation Reason
+                                      </p>
+
+                                      <p className="mt-2 text-sm leading-6 text-[#10164d]">
+                                        {action.reason || "No reason provided"}
+                                      </p>
+                                    </div>
+
+                                    {/* METADATA JSON */}
+
+                                    <div className="mt-5 border-t border-[#edf0f6] pt-4">
+                                      <p className="mb-3 text-xs font-semibold text-[#687397]">
+                                        Additional Metadata
+                                      </p>
+
+                                      {action.metadata &&
+                                      Object.keys(action.metadata).length >
+                                        0 ? (
+                                        <pre className="max-h-[350px] overflow-auto rounded-lg border border-[#e6eaf3] bg-[#f7f9fd] p-4 text-xs leading-6 break-words whitespace-pre-wrap text-[#33416d]">
+                                          {JSON.stringify(
+                                            action.metadata,
+                                            null,
+                                            2,
+                                          )}
+                                        </pre>
+                                      ) : (
+                                        <p className="rounded-lg bg-[#f7f9fd] px-4 py-3 text-sm text-[#687397]">
+                                          No additional metadata available.
+                                        </p>
+                                      )}
+                                    </div>
+                                  </div>
+                                </td>
+                              </tr>
+                            )}
+                          </React.Fragment>
+                        );
+                      })}
                   </tbody>
                 </table>
               </div>
@@ -1011,142 +1146,149 @@ export default function History() {
               {/* =============================================
                   INFINITE SCROLL FOOTER
 
-                  IMPORTANT:
-                  Do not use !isError here because React Query
-                  can set isError after a failed next-page fetch
-                  while previously loaded data still exists.
+                  Do not show cached pagination controls or
+                  cached audit information after 401/403.
               ============================================= */}
 
-              {!isPending && actions.length > 0 && (
-                <div className="border-t border-[#e6eaf3]">
-                  {/* BACKGROUND REFETCH ERROR */}
+              {!isPending &&
+                displayActions.length > 0 &&
+                !isAuthorizationError && (
+                  <div className="border-t border-[#e6eaf3]">
+                    {/* BACKGROUND REFETCH ERROR */}
 
-                  {isError && !isFetchNextPageError && (
-                    <div
-                      className="flex flex-wrap items-center justify-center gap-3 border-b border-[#e6eaf3] px-4 py-4"
-                      role="alert"
-                    >
-                      <AlertCircle size={19} className="text-red-500" />
-
-                      <span className="text-sm text-[#687397]">
-                        Unable to refresh moderation history. Previously loaded
-                        actions are still available.
-                      </span>
-
-                      <button
-                        type="button"
-                        onClick={() => void refetch()}
-                        disabled={isFetching}
-                        className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold text-[#0866e8] transition-colors hover:bg-[#edf4ff] disabled:opacity-50"
+                    {isError && !isFetchNextPageError && (
+                      <div
+                        className="flex flex-wrap items-center justify-center gap-3 border-b border-[#e6eaf3] px-4 py-4"
+                        role="alert"
                       >
-                        <RefreshCw
-                          size={15}
-                          className={isFetching ? "animate-spin" : ""}
+                        <AlertCircle size={19} className="text-red-500" />
+
+                        <span className="text-sm text-[#687397]">
+                          Unable to refresh moderation history. Previously
+                          loaded actions are still available.
+                        </span>
+
+                        <button
+                          type="button"
+                          onClick={handleRetryRefresh}
+                          disabled={isFetching}
+                          className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold text-[#0866e8] transition-colors hover:bg-[#edf4ff] disabled:opacity-50"
+                        >
+                          <RefreshCw
+                            size={15}
+                            className={isFetching ? "animate-spin" : ""}
+                          />
+                          Try again
+                        </button>
+                      </div>
+                    )}
+
+                    {/* NEXT PAGE LOADING */}
+
+                    {isFetchingNextPage && (
+                      <div
+                        className="flex min-h-[58px] items-center justify-center gap-3 px-4 py-4 text-sm text-[#536087]"
+                        role="status"
+                        aria-live="polite"
+                      >
+                        <LoaderCircle
+                          size={23}
+                          className="animate-spin text-[#0866e8]"
                         />
-                        Try again
-                      </button>
-                    </div>
-                  )}
 
-                  {/* NEXT PAGE LOADING */}
+                        <span>Loading more actions...</span>
+                      </div>
+                    )}
 
-                  {isFetchingNextPage && (
-                    <div
-                      className="flex min-h-[58px] items-center justify-center gap-3 px-4 py-4 text-sm text-[#536087]"
-                      role="status"
-                      aria-live="polite"
-                    >
-                      <LoaderCircle
-                        size={23}
-                        className="animate-spin text-[#0866e8]"
-                      />
+                    {/* NEXT PAGE ERROR */}
 
-                      <span>Loading more actions...</span>
-                    </div>
-                  )}
-
-                  {/* NEXT PAGE ERROR */}
-
-                  {isFetchNextPageError && (
-                    <div
-                      className="flex flex-wrap items-center justify-center gap-3 px-4 py-4"
-                      role="alert"
-                    >
-                      <AlertCircle size={19} className="text-red-500" />
-
-                      <span className="text-sm text-[#687397]">
-                        Failed to load more actions.
-                      </span>
-
-                      <button
-                        type="button"
-                        onClick={handleRetryNextPage}
-                        disabled={isFetching}
-                        className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold text-[#0866e8] transition-colors hover:bg-[#edf4ff] disabled:opacity-50"
+                    {isFetchNextPageError && !isAuthorizationError && (
+                      <div
+                        className="flex flex-wrap items-center justify-center gap-3 px-4 py-4"
+                        role="alert"
                       >
-                        <RefreshCw size={15} />
-                        Try again
-                      </button>
-                    </div>
-                  )}
+                        <AlertCircle size={19} className="text-red-500" />
 
-                  {/* INTERSECTION OBSERVER SENTINEL */}
+                        <span className="text-sm text-[#687397]">
+                          Failed to load more actions.
+                        </span>
 
-                  {hasNextPage && !isFetchNextPageError && (
-                    <div ref={loadMoreRef} className="h-8" aria-hidden="true" />
-                  )}
+                        <button
+                          type="button"
+                          onClick={handleRetryNextPage}
+                          disabled={isFetching}
+                          className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold text-[#0866e8] transition-colors hover:bg-[#edf4ff] disabled:opacity-50"
+                        >
+                          <RefreshCw size={15} />
+                          Try again
+                        </button>
+                      </div>
+                    )}
 
-                  {/* MANUAL LOAD MORE FALLBACK */}
+                    {/* INTERSECTION OBSERVER SENTINEL */}
 
-                  {hasNextPage && !isFetchingNextPage && (
-                    <div className="flex justify-center border-t border-[#edf0f6] px-4 py-3">
-                      <button
-                        type="button"
-                        onClick={handleLoadMore}
-                        disabled={isFetching}
-                        className="rounded-lg px-4 py-2 text-sm font-semibold text-[#0866e8] transition-colors hover:bg-[#edf4ff] disabled:opacity-50"
-                      >
-                        Load more actions
-                      </button>
-                    </div>
-                  )}
-
-                  {/* ALL RECORDS LOADED */}
-
-                  {!hasNextPage && !isFetchNextPageError && (
-                    <div className="flex min-h-[50px] items-center justify-center gap-2 bg-[#f3f6fc] px-4 py-3 text-sm text-[#536087]">
-                      <Check
-                        size={20}
-                        strokeWidth={2.5}
-                        className="text-[#647092]"
+                    {hasNextPage && !isFetchNextPageError && (
+                      <div
+                        ref={loadMoreRef}
+                        className="h-8"
+                        aria-hidden="true"
                       />
+                    )}
 
-                      <span>No more actions to load</span>
-                    </div>
-                  )}
-                </div>
-              )}
+                    {/* MANUAL LOAD MORE FALLBACK */}
+
+                    {hasNextPage && !isFetchingNextPage && (
+                      <div className="flex justify-center border-t border-[#edf0f6] px-4 py-3">
+                        <button
+                          type="button"
+                          onClick={handleLoadMore}
+                          disabled={isFetching}
+                          className="rounded-lg px-4 py-2 text-sm font-semibold text-[#0866e8] transition-colors hover:bg-[#edf4ff] disabled:opacity-50"
+                        >
+                          Load more actions
+                        </button>
+                      </div>
+                    )}
+
+                    {/* ALL RECORDS LOADED */}
+
+                    {!hasNextPage && !isFetchNextPageError && (
+                      <div className="flex min-h-[50px] items-center justify-center gap-2 bg-[#f3f6fc] px-4 py-3 text-sm text-[#536087]">
+                        <Check
+                          size={20}
+                          strokeWidth={2.5}
+                          className="text-[#647092]"
+                        />
+
+                        <span>No more actions to load</span>
+                      </div>
+                    )}
+                  </div>
+                )}
             </section>
 
             {/* ===============================================
                 FOOTER INFORMATION
             =============================================== */}
 
-            {!isPending && !isError && actions.length > 0 && (
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-xs text-[#8290ad]">
-                <p>
-                  Loaded {actions.length}{" "}
-                  {actions.length === 1 ? "action" : "actions"}
-                </p>
+            {!isPending &&
+              !isError &&
+              !isAuthorizationError &&
+              displayActions.length > 0 && (
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-xs text-[#8290ad]">
+                  <p>
+                    Loaded {displayActions.length}{" "}
+                    {displayActions.length === 1 ? "action" : "actions"}
+                  </p>
 
-                {isFetching && !isFetchingNextPage && (
-                  <div className="flex items-center gap-2">
-                    <LoaderCircle size={14} className="animate-spin" />
-                    Updating history...
-                  </div>
-                )}
-              </div>
-            )}
+                  {isFetching && !isFetchingNextPage && (
+                    <div className="flex items-center gap-2">
+                      <LoaderCircle size={14} className="animate-spin" />
+                      Updating history...
+                    </div>
+                  )}
+                </div>
+              )}
           </div>
         </div>
       </main>
