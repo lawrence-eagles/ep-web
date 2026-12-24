@@ -50,7 +50,7 @@ https://simpleicons.org/
  -->
 
 <!--
-The code above is my moderation/banned-users/page.tsx code. Update the code to implement the UI of the image i uploaded.
+The code above is my moderation/history/page.tsx code. Update the code to implement the UI of the image i uploaded.
 
 Note I am using Vinext.
 1. Use Tailwind CSS 4
@@ -71,22 +71,12 @@ import it like this and use it: "@/components/moderation/ModerationSidebar"
 
 import it like this and use it: import ModerationHeader from "@/components/moderation/ModerationHeader"
 
-11. You can get the list of Banned users for this page by calling my fetchBannedUsersController controller below:
+11. You can get the moderatin history list for this page by calling my fetchModerationHistoryController controller below:
 
 
 
 12. Use infinite scroll
 
 
-
-13. When the Unban Button is clicked, call the unbanUserController controller below:
-
-
-
-14. A toast should be shown when an action is successful or fails. The page  should use its own lightweight toast component, so you don't need to install react-hot-toast or sonner.
-
-15. Add a confirmation dialog before a user gets unbanned.
-
-
-return a complete production ready moderation/banned-users/page.tsx code. do not omit or miss anything.
+return a complete production ready moderation/history/page.tsx code. do not omit or miss anything.
  -->
