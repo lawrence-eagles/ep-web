@@ -49,10 +49,6 @@ import {
 // STABLE FILTER OPTIONS
 // ============================================================
 
-// These options are independent of the currently loaded pages.
-// Add new action types here whenever new moderation actions
-// are introduced in the backend.
-
 const ACTION_TYPE_OPTIONS = [
   "comment_deleted",
   "comment_hidden",
@@ -72,9 +68,6 @@ const ACTION_TYPE_OPTIONS = [
   label: formatActionType(value),
 }));
 
-// Target types are stable and should not depend on the
-// currently loaded moderation history pages.
-
 const TARGET_TYPE_OPTIONS = ["post", "comment", "user"].map((value) => ({
   value,
   label: value.charAt(0).toUpperCase() + value.slice(1),
@@ -84,13 +77,6 @@ const TARGET_TYPE_OPTIONS = ["post", "comment", "user"].map((value) => ({
 // AUTHORIZATION ERROR DETECTION
 // ============================================================
 
-/**
- * Extracts an HTTP status from the error shapes commonly used
- * by fetch wrappers and API error classes.
- *
- * The history page uses this to avoid displaying cached audit
- * records after the API denies access with 401 or 403.
- */
 function getHttpStatus(error: unknown): number | undefined {
   if (!error || typeof error !== "object") {
     return undefined;
@@ -111,25 +97,30 @@ function getHttpStatus(error: unknown): number | undefined {
 }
 
 // ============================================================
+// AUTHORIZATION DENIAL TYPE
+// ============================================================
+
+type AuthorizationDenial = {
+  status: 401 | 403;
+  timestamp: number;
+};
+
+// ============================================================
 // MAIN COMPONENT
 // ============================================================
 
 export default function History() {
   const queryClient = useQueryClient();
+
   // ----------------------------------------------------------
   // FILTER STATES
   // ----------------------------------------------------------
 
   const [search, setSearch] = useState("");
-
   const [actionType, setActionType] = useState("");
-
   const [targetType, setTargetType] = useState("");
-
   const [moderatorId, setModeratorId] = useState("");
-
   const [commentId, setCommentId] = useState("");
-
   const [reportId, setReportId] = useState("");
 
   // ----------------------------------------------------------
@@ -137,30 +128,32 @@ export default function History() {
   // ----------------------------------------------------------
 
   /**
-   * Stores the time at which the page received an authorization
-   * denial.
+   * Stores both the original authorization status and the time
+   * the denial occurred.
    *
-   * This state is deliberately independent of React Query's
-   * current error because a later 500 or other error can replace
-   * the original 401/403 error.
+   * The status remains available even when:
+   * - The query is removed from React Query's cache.
+   * - The user changes filters.
+   * - A later request returns a different error.
    *
-   * The denial remains active across filter changes. It is only
-   * cleared after the currently selected query successfully
-   * fetches fresh data.
+   * The denial is cleared only after an explicit recovery request
+   * is successful.
    */
-  const [authorizationDeniedAt, setAuthorizationDeniedAt] = useState<
-    number | null
-  >(null);
+  const [authorizationDenial, setAuthorizationDenial] =
+    useState<AuthorizationDenial | null>(null);
+
+  /**
+   * Indicates that the user explicitly requested recovery.
+   *
+   * Automatic fetching stays disabled during an authorization
+   * denial. This flag temporarily enables the query so that the
+   * user can explicitly retry.
+   */
+  const [isRecoveryRequested, setIsRecoveryRequested] = useState(false);
 
   // ----------------------------------------------------------
   // MODERATOR OPTIONS CACHE
   // ----------------------------------------------------------
-
-  // Preserve moderator choices discovered from previously loaded
-  // pages, even when the current filters remove those pages.
-  //
-  // This cache is cleared and suppressed after an authorization
-  // denial.
 
   const [knownModerators, setKnownModerators] = useState<Map<string, string>>(
     () => new Map(),
@@ -185,9 +178,7 @@ export default function History() {
   // ----------------------------------------------------------
 
   const debouncedSearch = useDebouncedValue(search, 400);
-
   const debouncedCommentId = useDebouncedValue(commentId, 400);
-
   const debouncedReportId = useDebouncedValue(reportId, 400);
 
   // ----------------------------------------------------------
@@ -214,6 +205,18 @@ export default function History() {
   );
 
   // ----------------------------------------------------------
+  // QUERY ENABLEMENT
+  // ----------------------------------------------------------
+
+  /**
+   * Prevent automatic requests while an authorization denial
+   * is active.
+   *
+   * The only exception is an explicitly requested recovery.
+   */
+  const queryEnabled = authorizationDenial === null || isRecoveryRequested;
+
+  // ----------------------------------------------------------
   // REACT QUERY 5: INFINITE QUERY
   // ----------------------------------------------------------
 
@@ -229,7 +232,9 @@ export default function History() {
     hasNextPage,
     fetchNextPage,
     refetch,
-  } = useFetchModerationHistory(filters);
+  } = useFetchModerationHistory(filters, {
+    enabled: queryEnabled,
+  });
 
   // ----------------------------------------------------------
   // CURRENT QUERY AUTHORIZATION ERROR
@@ -245,72 +250,96 @@ export default function History() {
   // ----------------------------------------------------------
 
   /**
-   * Once a 401/403 is received, preserve that denial even if a
-   * later request replaces the current query error with a 500.
+   * Record the first authorization denial.
    *
-   * Do not clear this state merely because the current query
-   * error changes or because another filter has cached data.
+   * Preserve its original status if another request subsequently
+   * returns a different error.
+   *
+   * Evict all moderation-history query variants, including the
+   * currently active query.
+   *
+   * Because queryEnabled becomes false, removing the active query
+   * cannot trigger an automatic request loop.
    */
   useEffect(() => {
     if (!hasCurrentAuthorizationError) {
       return;
     }
 
-    setAuthorizationDeniedAt((current) => current ?? Date.now());
+    const status = httpStatus as 401 | 403;
 
-    // Remove every cached filter variant. This makes the denial
-    // effective even after this page unmounts and is mounted again.
-    // The prefix matches only moderation-history queries.
+    setAuthorizationDenial((current) => {
+      if (current !== null) {
+        return current;
+      }
+
+      return {
+        status,
+        timestamp: Date.now(),
+      };
+    });
+
+    setIsRecoveryRequested(false);
+
     queryClient.removeQueries({
       queryKey: ["admin", "moderation-history"],
     });
 
-    // Clear page-level information derived from previously
-    // authorized audit records.
     setKnownModerators(new Map());
     setExpandedRows(new Set());
-  }, [hasCurrentAuthorizationError, queryClient]);
-
-  // ----------------------------------------------------------
-  // CLEAR DENIAL AFTER A SUCCESSFUL CURRENT QUERY FETCH
-  // ----------------------------------------------------------
-
-  /**
-   * dataUpdatedAt changes when React Query successfully receives
-   * fresh data for the active query.
-   *
-   * Requiring dataUpdatedAt to be newer than the denial timestamp
-   * prevents cached results from another filter from clearing the
-   * denial when switching filters.
-   *
-   * isError must also be false. A later non-auth error must never
-   * clear the authorization denial.
-   */
-  useEffect(() => {
-    if (
-      authorizationDeniedAt === null ||
-      isError ||
-      isFetching ||
-      !data ||
-      dataUpdatedAt <= authorizationDeniedAt
-    ) {
-      return;
-    }
-
-    setAuthorizationDeniedAt(null);
-  }, [authorizationDeniedAt, data, dataUpdatedAt, isError, isFetching]);
+  }, [hasCurrentAuthorizationError, httpStatus, queryClient]);
 
   // ----------------------------------------------------------
   // EFFECTIVE AUTHORIZATION STATUS
   // ----------------------------------------------------------
 
   /**
-   * The current error catches the denial immediately.
-   * authorizationDeniedAt keeps it active after that error is
-   * replaced and when the user switches to another filter.
+   * The stored denial is authoritative.
+   *
+   * Do not depend exclusively on the current query error because
+   * query eviction and subsequent errors can replace it.
    */
-  const isAuthorizationError =
-    hasCurrentAuthorizationError || authorizationDeniedAt !== null;
+  const isAuthorizationError = authorizationDenial !== null;
+
+  const effectiveAuthorizationStatus =
+    authorizationDenial?.status ?? httpStatus;
+
+  // ----------------------------------------------------------
+  // SUCCESSFUL EXPLICIT RECOVERY
+  // ----------------------------------------------------------
+
+  /**
+   * A successful recovery is the only event that clears the
+   * stored authorization denial.
+   *
+   * dataUpdatedAt must be newer than the original denial timestamp
+   * to ensure cached data cannot clear the denial.
+   *
+   * isError must be false, and no query operation can still be
+   * running.
+   */
+  useEffect(() => {
+    if (
+      !authorizationDenial ||
+      !isRecoveryRequested ||
+      isError ||
+      isFetching ||
+      !data ||
+      dataUpdatedAt <= authorizationDenial.timestamp
+    ) {
+      return;
+    }
+
+    setAuthorizationDenial(null);
+    setIsRecoveryRequested(false);
+  }, [
+    authorizationDenial,
+    isRecoveryRequested,
+    isError,
+    isFetching,
+    data,
+    dataUpdatedAt,
+  ]);
 
   // ----------------------------------------------------------
   // FLATTEN PAGINATED RESULTS
@@ -320,8 +349,7 @@ export default function History() {
     return data?.pages.flatMap((page) => page.actions) ?? [];
   }, [data]);
 
-  // Never render cached audit records while an authorization
-  // denial is active, regardless of the current query error.
+  // Never render cached audit records during authorization denial.
 
   const displayActions = isAuthorizationError ? [] : actions;
 
@@ -368,24 +396,16 @@ export default function History() {
   // ACTION FILTER OPTIONS
   // ----------------------------------------------------------
 
-  // Keep stable choices available regardless of pagination,
-  // active search terms, or currently selected filters.
-
   const actionOptions = useMemo(() => {
     const values = new Map(
       ACTION_TYPE_OPTIONS.map((option) => [option.value, option.label]),
     );
-
-    // Retain any action types returned by the backend that
-    // haven't yet been added to the predefined list.
 
     for (const action of displayActions) {
       if (!values.has(action.actionType)) {
         values.set(action.actionType, formatActionType(action.actionType));
       }
     }
-
-    // Always retain the selected value.
 
     if (actionType && !values.has(actionType)) {
       values.set(actionType, formatActionType(actionType));
@@ -408,8 +428,6 @@ export default function History() {
       TARGET_TYPE_OPTIONS.map((option) => [option.value, option.label]),
     );
 
-    // Include additional target types returned by the backend.
-
     for (const action of displayActions) {
       const value = action.target.type;
 
@@ -417,9 +435,6 @@ export default function History() {
         values.set(value, value.charAt(0).toUpperCase() + value.slice(1));
       }
     }
-
-    // Preserve a selected value even if it isn't in the
-    // predefined options.
 
     if (targetType && !values.has(targetType)) {
       values.set(
@@ -441,16 +456,11 @@ export default function History() {
   // ----------------------------------------------------------
 
   const moderatorOptions = useMemo(() => {
-    // Do not expose moderator information from cached history
-    // while an authorization denial is active.
-
     if (isAuthorizationError) {
       return [];
     }
 
     const moderators = new Map(knownModerators);
-
-    // Include moderators from currently displayed pages.
 
     for (const action of displayActions) {
       if (action.moderator) {
@@ -462,9 +472,6 @@ export default function History() {
         );
       }
     }
-
-    // Preserve the currently selected moderator even when
-    // the current result pages don't contain that moderator.
 
     if (moderatorId && !moderators.has(moderatorId)) {
       moderators.set(moderatorId, moderatorId);
@@ -525,9 +532,6 @@ export default function History() {
 
   // ----------------------------------------------------------
   // INFINITE SCROLL
-  //
-  // Do not start pagination while another query operation
-  // (including a background refetch) is in progress.
   // ----------------------------------------------------------
 
   useEffect(() => {
@@ -595,22 +599,48 @@ export default function History() {
   // ----------------------------------------------------------
 
   const handleLoadMore = useCallback(() => {
-    if (!isFetching && hasNextPage && !isAuthorizationError) {
+    if (
+      !isFetching &&
+      !isFetchingNextPage &&
+      hasNextPage &&
+      !isAuthorizationError
+    ) {
       void fetchNextPage();
     }
-  }, [fetchNextPage, hasNextPage, isFetching, isAuthorizationError]);
+  }, [
+    fetchNextPage,
+    hasNextPage,
+    isFetching,
+    isFetchingNextPage,
+    isAuthorizationError,
+  ]);
 
   // ----------------------------------------------------------
   // RETRY HISTORY REFRESH
   // ----------------------------------------------------------
 
+  /**
+   * Normal refresh:
+   *   Refetch the currently selected query.
+   *
+   * Authorization recovery:
+   *   Temporarily enable the query and explicitly refetch it.
+   *
+   * The denial is not cleared here. Only a successful fresh
+   * response can clear it.
+   */
   const handleRetryRefresh = useCallback(() => {
     if (isFetching) {
       return;
     }
 
+    if (authorizationDenial) {
+      setIsRecoveryRequested(true);
+      return;
+    }
+
     void refetch();
-  }, [isFetching, refetch]);
+  }, [isFetching, authorizationDenial, refetch]);
 
   // ----------------------------------------------------------
   // RENDER
@@ -618,32 +648,22 @@ export default function History() {
 
   return (
     <div className="flex min-h-screen bg-[#f5f8ff] text-[#10164d]">
-      {/* =====================================================
-          SIDEBAR
-      ===================================================== */}
+      {/* SIDEBAR */}
 
       <ModerationSidebar />
 
-      {/* =====================================================
-          MAIN CONTENT
-      ===================================================== */}
+      {/* MAIN CONTENT */}
 
       <main className="min-w-0 flex-1 p-2 md:p-1">
         <div className="flex min-h-[calc(100vh-16px)] flex-col overflow-hidden rounded-[24px] border border-[#e6eaf3] bg-white shadow-[0_2px_12px_rgba(16,22,77,0.03)]">
-          {/* =================================================
-              HEADER
-          ================================================= */}
+          {/* HEADER */}
 
           <ModerationHeader />
 
-          {/* =================================================
-              PAGE CONTENT
-          ================================================= */}
+          {/* PAGE CONTENT */}
 
           <div className="flex-1 px-5 pt-5 pb-10 sm:px-7 lg:px-10">
-            {/* ===============================================
-                BREADCRUMB
-            =============================================== */}
+            {/* BREADCRUMB */}
 
             <nav
               aria-label="Breadcrumb"
@@ -655,7 +675,6 @@ export default function History() {
                 aria-label="Back to moderation dashboard"
               >
                 <ArrowLeft size={21} />
-
                 <span>Admin</span>
               </Link>
 
@@ -675,9 +694,7 @@ export default function History() {
               </span>
             </nav>
 
-            {/* ===============================================
-                PAGE TITLE
-            =============================================== */}
+            {/* PAGE TITLE */}
 
             <div className="mb-6">
               <h1 className="text-3xl font-extrabold tracking-[-1.5px] text-[#080d52] sm:text-4xl lg:text-[46px] lg:leading-[1.2]">
@@ -689,9 +706,7 @@ export default function History() {
               </p>
             </div>
 
-            {/* ===============================================
-                SEARCH
-            =============================================== */}
+            {/* SEARCH */}
 
             <div className="relative mb-3">
               <Search
@@ -721,9 +736,7 @@ export default function History() {
               )}
             </div>
 
-            {/* ===============================================
-                FILTERS
-            =============================================== */}
+            {/* FILTERS */}
 
             <div className="mb-7 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
               <FilterSelect
@@ -766,15 +779,12 @@ export default function History() {
               />
             </div>
 
-            {/* ===============================================
-                ACTIVE FILTER INDICATOR
-            =============================================== */}
+            {/* ACTIVE FILTER INDICATOR */}
 
             {hasActiveFilters && (
               <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2 text-sm text-[#687397]">
                   <Filter size={16} className="text-[#0866e8]" />
-
                   <span>Showing filtered moderation history</span>
                 </div>
 
@@ -789,18 +799,12 @@ export default function History() {
               </div>
             )}
 
-            {/* ===============================================
-                HISTORY TABLE
-            =============================================== */}
+            {/* HISTORY TABLE */}
 
             <section
               aria-label="Moderation actions history"
               className="overflow-hidden rounded-xl border border-[#dce3f0] bg-white"
             >
-              {/* =============================================
-                  TABLE HEADER
-              ============================================= */}
-
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[1050px] table-fixed border-collapse text-left">
                   <colgroup>
@@ -822,10 +826,6 @@ export default function History() {
                       <th className="px-3 py-3 text-center">Details</th>
                     </tr>
                   </thead>
-
-                  {/* =========================================
-                      TABLE BODY
-                  ========================================= */}
 
                   <tbody className="divide-y divide-[#edf0f6]">
                     {/* INITIAL LOADING */}
@@ -850,7 +850,7 @@ export default function History() {
 
                             <h3 className="text-lg font-bold text-[#10164d]">
                               {isAuthorizationError
-                                ? httpStatus === 401
+                                ? effectiveAuthorizationStatus === 401
                                   ? "Session expired"
                                   : "Access denied"
                                 : "Unable to load moderation history"}
@@ -858,7 +858,7 @@ export default function History() {
 
                             <p className="mt-2 max-w-md text-sm leading-6 text-[#687397]">
                               {isAuthorizationError
-                                ? httpStatus === 401
+                                ? effectiveAuthorizationStatus === 401
                                   ? "Your session has expired. Sign in again to continue reviewing moderation history."
                                   : "You do not have permission to view moderation history. Contact an administrator if you believe this is a mistake."
                                 : getErrorMessage(error)}
@@ -946,9 +946,6 @@ export default function History() {
                     {!isAuthorizationError &&
                       displayActions.map((action) => {
                         const isExpanded = expandedRows.has(action.id);
-
-                        // Distinguish deleted moderators from moderators
-                        // whose name is simply unavailable.
 
                         const moderatorName = action.moderator
                           ? action.moderator.name ||
@@ -1245,12 +1242,7 @@ export default function History() {
                 </table>
               </div>
 
-              {/* =============================================
-                  INFINITE SCROLL FOOTER
-
-                  Do not show cached pagination controls or
-                  cached audit information after 401/403.
-              ============================================= */}
+              {/* INFINITE SCROLL FOOTER */}
 
               {!isPending &&
                 displayActions.length > 0 &&
@@ -1369,9 +1361,7 @@ export default function History() {
                 )}
             </section>
 
-            {/* ===============================================
-                FOOTER INFORMATION
-            =============================================== */}
+            {/* FOOTER INFORMATION */}
 
             {!isPending &&
               !isError &&

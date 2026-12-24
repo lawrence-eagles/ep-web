@@ -32,6 +32,14 @@ interface ApiErrorResponse {
 }
 
 // ============================================================
+// QUERY OPTIONS
+// ============================================================
+
+interface UseFetchModerationHistoryOptions {
+  enabled?: boolean;
+}
+
+// ============================================================
 // QUERY KEY
 // ============================================================
 
@@ -50,7 +58,10 @@ export const moderationHistoryQueryKey = (
 
 export const useFetchModerationHistory = (
   filters: ModerationHistoryFilters,
+  options: UseFetchModerationHistoryOptions = {},
 ) => {
+  const { enabled = true } = options;
+
   // ============================================================
   // FETCH MODERATION HISTORY
   // ============================================================
@@ -175,6 +186,8 @@ export const useFetchModerationHistory = (
     staleTime: STALE_TIME,
 
     gcTime: GC_TIME,
+
+    enabled,
 
     refetchOnWindowFocus: true,
 
