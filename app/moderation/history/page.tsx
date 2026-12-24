@@ -1,5 +1,7 @@
 "use client";
 
+import type { ModerationHistoryFilters } from "@/types";
+
 import React, {
   useCallback,
   useEffect,
@@ -8,7 +10,6 @@ import React, {
   useState,
 } from "react";
 
-import Image from "next/image";
 import Link from "next/link";
 
 import {
@@ -21,457 +22,27 @@ import {
   LoaderCircle,
   RefreshCw,
   Search,
-  Shield,
   X,
 } from "lucide-react";
 
-import { useInfiniteQuery, type InfiniteData } from "@tanstack/react-query";
-
 import ModerationSidebar from "@/components/moderation/ModerationSidebar";
 import ModerationHeader from "@/components/moderation/ModerationHeader";
-
-// ============================================================
-// CONFIGURATION
-// ============================================================
-
-const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/$/, "");
-
-const MODERATION_HISTORY_ENDPOINT = `${API_BASE_URL}/api/v1/moderation/history`;
-
-const PAGE_SIZE = 20;
-
-const STALE_TIME = 30 * 1000;
-
-const GC_TIME = 5 * 60 * 1000;
-
-// ============================================================
-// TYPES
-// ============================================================
-
-interface Moderator {
-  id: string;
-  name: string | null;
-  email: string | null;
-  image: string | null;
-}
-
-interface ModerationTarget {
-  type: string;
-  id: string;
-}
-
-interface ModerationAction {
-  id: string;
-
-  moderator: Moderator | null;
-
-  actionType: string;
-
-  target: ModerationTarget;
-
-  commentId: string | null;
-
-  reportId: string | null;
-
-  reason: string;
-
-  metadata: Record<string, unknown> | null;
-
-  createdAt: string;
-}
-
-interface ModerationPagination {
-  limit: number;
-  nextCursor: string | null;
-  hasMore: boolean;
-}
-
-interface ModerationHistoryResponse {
-  actions: ModerationAction[];
-  pagination: ModerationPagination;
-}
-
-interface ModerationHistoryFilters {
-  search: string;
-  actionType: string;
-  targetType: string;
-  moderatorId: string;
-  commentId: string;
-  reportId: string;
-}
-
-interface ModerationHistoryPageParam {
-  cursor: string | null;
-}
-
-interface ApiErrorResponse {
-  error?: string;
-  message?: string;
-}
-
-// ============================================================
-// API ERROR
-// ============================================================
-
-class ApiError extends Error {
-  status: number;
-
-  constructor(message: string, status: number) {
-    super(message);
-
-    this.name = "ApiError";
-    this.status = status;
-  }
-}
-
-// ============================================================
-// HELPERS
-// ============================================================
-
-function getInitials(name?: string | null): string {
-  if (!name?.trim()) return "?";
-
-  return name
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part.charAt(0).toUpperCase())
-    .join("");
-}
-
-function formatActionType(actionType: string): string {
-  return actionType
-    .split("_")
-    .filter(Boolean)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(" ");
-}
-
-function truncateId(id: string, length = 12): string {
-  if (id.length <= length) return id;
-
-  return `${id.slice(0, length)}...`;
-}
-
-function formatDate(date: string): string {
-  const parsedDate = new Date(date);
-
-  if (Number.isNaN(parsedDate.getTime())) {
-    return "Invalid date";
-  }
-
-  return new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  }).format(parsedDate);
-}
-
-function formatTime(date: string): string {
-  const parsedDate = new Date(date);
-
-  if (Number.isNaN(parsedDate.getTime())) {
-    return "";
-  }
-
-  return new Intl.DateTimeFormat("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-    hour12: true,
-  }).format(parsedDate);
-}
-
-function formatDateTime(date: string): string {
-  const parsedDate = new Date(date);
-
-  if (Number.isNaN(parsedDate.getTime())) {
-    return "Invalid date";
-  }
-
-  return new Intl.DateTimeFormat("en-US", {
-    dateStyle: "medium",
-    timeStyle: "medium",
-  }).format(parsedDate);
-}
-
-function getErrorMessage(error: unknown): string {
-  if (error instanceof Error) {
-    return error.message;
-  }
-
-  return "Something went wrong. Please try again.";
-}
-
-// ============================================================
-// DEBOUNCE HOOK
-// ============================================================
-
-function useDebouncedValue<T>(value: T, delay = 400): T {
-  const [debouncedValue, setDebouncedValue] = useState(value);
-
-  useEffect(() => {
-    const timeout = window.setTimeout(() => {
-      setDebouncedValue(value);
-    }, delay);
-
-    return () => {
-      window.clearTimeout(timeout);
-    };
-  }, [value, delay]);
-
-  return debouncedValue;
-}
-
-// ============================================================
-// FETCH MODERATION HISTORY
-// ============================================================
-
-async function fetchModerationHistory({
-  cursor,
-  filters,
-  signal,
-}: {
-  cursor: string | null;
-  filters: ModerationHistoryFilters;
-  signal: AbortSignal;
-}): Promise<ModerationHistoryResponse> {
-  const params = new URLSearchParams();
-
-  params.set("limit", String(PAGE_SIZE));
-
-  if (filters.search) {
-    params.set("search", filters.search);
-  }
-
-  if (filters.actionType) {
-    params.set("actionType", filters.actionType);
-  }
-
-  if (filters.targetType) {
-    params.set("targetType", filters.targetType);
-  }
-
-  if (filters.moderatorId) {
-    params.set("moderatorId", filters.moderatorId);
-  }
-
-  if (filters.commentId) {
-    params.set("commentId", filters.commentId);
-  }
-
-  if (filters.reportId) {
-    params.set("reportId", filters.reportId);
-  }
-
-  if (cursor) {
-    params.set("cursor", cursor);
-  }
-
-  const response = await fetch(
-    `${MODERATION_HISTORY_ENDPOINT}?${params.toString()}`,
-    {
-      method: "GET",
-      credentials: "include",
-      headers: {
-        Accept: "application/json",
-      },
-      cache: "no-store",
-      signal,
-    },
-  );
-
-  if (!response.ok) {
-    let message = "Failed to fetch moderation history.";
-
-    try {
-      const errorData = (await response.json()) as ApiErrorResponse;
-
-      message = errorData.error || errorData.message || message;
-    } catch {
-      // Keep the default error message.
-    }
-
-    throw new ApiError(message, response.status);
-  }
-
-  const data = (await response.json()) as ModerationHistoryResponse;
-
-  if (
-    !data ||
-    !Array.isArray(data.actions) ||
-    !data.pagination ||
-    typeof data.pagination.hasMore !== "boolean"
-  ) {
-    throw new Error("Invalid moderation history response.");
-  }
-
-  return data;
-}
-
-// ============================================================
-// MODERATOR AVATAR
-// ============================================================
-
-function ModeratorAvatar({
-  name,
-  image,
-  size = "md",
-}: {
-  name?: string | null;
-  image?: string | null;
-  size?: "sm" | "md";
-}) {
-  const [imageError, setImageError] = useState(false);
-
-  const dimensions = size === "sm" ? "h-8 w-8" : "h-11 w-11";
-
-  const textSize = size === "sm" ? "text-xs" : "text-sm";
-
-  return (
-    <div
-      className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#dceaff] text-[#0866e8] ${dimensions}`}
-    >
-      {image && !imageError ? (
-        <Image
-          src={image}
-          alt={name || "Moderator"}
-          fill
-          sizes={size === "sm" ? "32px" : "44px"}
-          unoptimized
-          className="object-cover"
-          onError={() => setImageError(true)}
-        />
-      ) : (
-        <span className={`font-semibold ${textSize}`}>{getInitials(name)}</span>
-      )}
-    </div>
-  );
-}
-
-// ============================================================
-// SELECT FILTER
-// ============================================================
-
-function FilterSelect({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  options: { value: string; label: string }[];
-  onChange: (value: string) => void;
-}) {
-  return (
-    <div className="relative min-w-0 flex-1">
-      <select
-        aria-label={label}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className="h-[52px] w-full appearance-none rounded-xl border border-[#dce3f0] bg-white px-4 pr-10 text-[14px] font-medium text-[#10164d] outline-none transition-all hover:border-[#a9c5ef] focus:border-[#0866e8] focus:ring-2 focus:ring-[#0866e8]/10"
-      >
-        <option value="">{label}</option>
-
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
-
-      <ChevronDown
-        size={19}
-        className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-[#10164d]"
-      />
-    </div>
-  );
-}
-
-// ============================================================
-// INITIAL LOADING SKELETON
-// ============================================================
-
-function HistorySkeleton() {
-  return (
-    <div className="animate-pulse divide-y divide-[#edf0f6]">
-      {Array.from({ length: 6 }).map((_, index) => (
-        <div
-          key={index}
-          className="grid min-h-[76px] grid-cols-5 items-center gap-5 px-4 py-4"
-        >
-          <div className="flex items-center gap-3">
-            <div className="h-10 w-10 shrink-0 rounded-full bg-[#e9eef7]" />
-
-            <div className="min-w-0 flex-1 space-y-2">
-              <div className="h-3 w-24 rounded bg-[#e9eef7]" />
-              <div className="h-2.5 w-32 rounded bg-[#e9eef7]" />
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            <div className="h-3 w-32 rounded bg-[#e9eef7]" />
-            <div className="h-2.5 w-24 rounded bg-[#e9eef7]" />
-          </div>
-
-          <div className="space-y-2">
-            <div className="h-3 w-20 rounded bg-[#e9eef7]" />
-            <div className="h-2.5 w-24 rounded bg-[#e9eef7]" />
-          </div>
-
-          <div className="h-3 w-28 rounded bg-[#e9eef7]" />
-
-          <div className="space-y-2">
-            <div className="h-3 w-24 rounded bg-[#e9eef7]" />
-            <div className="h-2.5 w-16 rounded bg-[#e9eef7]" />
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-// ============================================================
-// EMPTY STATE
-// ============================================================
-
-function EmptyHistory({
-  filtered,
-  onClear,
-}: {
-  filtered: boolean;
-  onClear: () => void;
-}) {
-  return (
-    <div className="flex min-h-[350px] flex-col items-center justify-center px-5 py-12 text-center">
-      <div className="mb-5 flex h-16 w-16 items-center justify-center rounded-full bg-[#edf4ff]">
-        <Shield size={30} className="text-[#0866e8]" />
-      </div>
-
-      <h3 className="text-lg font-bold text-[#10164d]">
-        {filtered
-          ? "No matching moderation actions"
-          : "No moderation history yet"}
-      </h3>
-
-      <p className="mt-2 max-w-sm text-sm leading-6 text-[#687397]">
-        {filtered
-          ? "We couldn't find any moderation actions matching your search or filters. Try adjusting your criteria."
-          : "Moderation actions will appear here when moderators take action on reports, comments, or users."}
-      </p>
-
-      {filtered && (
-        <button
-          type="button"
-          onClick={onClear}
-          className="mt-5 rounded-lg bg-[#0866e8] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#0757c7]"
-        >
-          Clear filters
-        </button>
-      )}
-    </div>
-  );
-}
+import ModeratorAvatar from "@/components/moderation/moderationHistory/ModeratorAvatar";
+import FilterSelect from "@/components/moderation/moderationHistory/FilterSelect";
+import HistorySkeleton from "@/components/moderation/moderationHistory/HistorySkeleton";
+import EmptyHistory from "@/components/moderation/moderationHistory/EmptyHistory";
+
+import { useFetchModerationHistory } from "@/hooks/useFetchModerationHistory";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+
+import {
+  formatActionType,
+  getErrorMessage,
+  truncateId,
+  formatDate,
+  formatTime,
+  formatDateTime,
+} from "@/lib/moderationHistory/helper";
 
 // ============================================================
 // MAIN COMPONENT
@@ -556,51 +127,7 @@ export default function History() {
     hasNextPage,
     fetchNextPage,
     refetch,
-  } = useInfiniteQuery({
-    queryKey: ["moderation-history", filters],
-
-    queryFn: ({ pageParam, signal }) =>
-      fetchModerationHistory({
-        cursor: pageParam.cursor,
-        filters,
-        signal,
-      }),
-
-    initialPageParam: {
-      cursor: null,
-    } as ModerationHistoryPageParam,
-
-    getNextPageParam: (lastPage) => {
-      if (lastPage.pagination.hasMore && lastPage.pagination.nextCursor) {
-        return {
-          cursor: lastPage.pagination.nextCursor,
-        };
-      }
-
-      return undefined;
-    },
-
-    staleTime: STALE_TIME,
-
-    gcTime: GC_TIME,
-
-    refetchOnWindowFocus: true,
-
-    refetchOnReconnect: true,
-
-    retry: (failureCount, error) => {
-      if (
-        error instanceof ApiError &&
-        [400, 401, 403, 404].includes(error.status)
-      ) {
-        return false;
-      }
-
-      return failureCount < 2;
-    },
-
-    retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 5000),
-  });
+  } = useFetchModerationHistory(filters);
 
   // ----------------------------------------------------------
   // FLATTEN PAGINATED RESULTS
@@ -750,6 +277,22 @@ export default function History() {
       observer.disconnect();
     };
   }, [hasNextPage, isFetchingNextPage, fetchNextPage, actions.length]);
+
+  // ----------------------------------------------------------
+  // RETRY NEXT PAGE
+  // ----------------------------------------------------------
+
+  const handleRetryNextPage = useCallback(() => {
+    void fetchNextPage();
+  }, [fetchNextPage]);
+
+  // ----------------------------------------------------------
+  // MANUAL LOAD MORE
+  // ----------------------------------------------------------
+
+  const handleLoadMore = useCallback(() => {
+    void fetchNextPage();
+  }, [fetchNextPage]);
 
   // ----------------------------------------------------------
   // RENDER
@@ -954,15 +497,10 @@ export default function History() {
                   <thead>
                     <tr className="h-[52px] border-b border-[#dce3f0] bg-[#edf4ff] text-[14px] font-bold text-[#080d52]">
                       <th className="px-4 py-3">Moderator</th>
-
                       <th className="px-4 py-3">Action</th>
-
                       <th className="px-4 py-3">Target</th>
-
                       <th className="px-4 py-3">Reason</th>
-
                       <th className="px-4 py-3">Date</th>
-
                       <th className="px-3 py-3 text-center">Details</th>
                     </tr>
                   </thead>
@@ -972,9 +510,7 @@ export default function History() {
                   ========================================= */}
 
                   <tbody className="divide-y divide-[#edf0f6]">
-                    {/* =======================================
-                        INITIAL LOADING
-                    ======================================= */}
+                    {/* INITIAL LOADING */}
 
                     {isPending && (
                       <tr>
@@ -984,9 +520,7 @@ export default function History() {
                       </tr>
                     )}
 
-                    {/* =======================================
-                        ERROR STATE
-                    ======================================= */}
+                    {/* ERROR STATE */}
 
                     {isError && !data && (
                       <tr>
@@ -1021,9 +555,7 @@ export default function History() {
                       </tr>
                     )}
 
-                    {/* =======================================
-                        EMPTY STATE
-                    ======================================= */}
+                    {/* EMPTY STATE */}
 
                     {!isPending && !isError && actions.length === 0 && (
                       <tr>
@@ -1036,9 +568,7 @@ export default function History() {
                       </tr>
                     )}
 
-                    {/* =======================================
-                        ACTION ROWS
-                    ======================================= */}
+                    {/* ACTION ROWS */}
 
                     {actions.map((action) => {
                       const isExpanded = expandedRows.has(action.id);
@@ -1168,9 +698,7 @@ export default function History() {
                             </td>
                           </tr>
 
-                          {/* =================================
-                              EXPANDED METADATA
-                          ================================= */}
+                          {/* EXPANDED METADATA */}
 
                           {isExpanded && (
                             <tr
@@ -1337,9 +865,7 @@ export default function History() {
 
               {!isPending && !isError && actions.length > 0 && (
                 <div className="border-t border-[#e6eaf3]">
-                  {/* =========================================
-                      NEXT PAGE LOADING
-                  ========================================= */}
+                  {/* NEXT PAGE LOADING */}
 
                   {isFetchingNextPage && (
                     <div
@@ -1356,9 +882,7 @@ export default function History() {
                     </div>
                   )}
 
-                  {/* =========================================
-                      NEXT PAGE ERROR
-                  ========================================= */}
+                  {/* NEXT PAGE ERROR */}
 
                   {isFetchNextPageError && (
                     <div className="flex flex-wrap items-center justify-center gap-3 px-4 py-4">
@@ -1370,7 +894,7 @@ export default function History() {
 
                       <button
                         type="button"
-                        onClick={() => void fetchNextPage()}
+                        onClick={handleRetryNextPage}
                         disabled={isFetchingNextPage}
                         className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold text-[#0866e8] transition-colors hover:bg-[#edf4ff] disabled:opacity-50"
                       >
@@ -1380,23 +904,19 @@ export default function History() {
                     </div>
                   )}
 
-                  {/* =========================================
-                      INTERSECTION OBSERVER SENTINEL
-                  ========================================= */}
+                  {/* INTERSECTION OBSERVER SENTINEL */}
 
                   {hasNextPage && !isFetchNextPageError && (
                     <div ref={loadMoreRef} className="h-8" aria-hidden="true" />
                   )}
 
-                  {/* =========================================
-                      MANUAL LOAD MORE FALLBACK
-                  ========================================= */}
+                  {/* MANUAL LOAD MORE FALLBACK */}
 
                   {hasNextPage && !isFetchingNextPage && (
                     <div className="flex justify-center border-t border-[#edf0f6] px-4 py-3">
                       <button
                         type="button"
-                        onClick={() => void fetchNextPage()}
+                        onClick={handleLoadMore}
                         disabled={isFetching}
                         className="rounded-lg px-4 py-2 text-sm font-semibold text-[#0866e8] transition-colors hover:bg-[#edf4ff] disabled:opacity-50"
                       >
@@ -1405,9 +925,7 @@ export default function History() {
                     </div>
                   )}
 
-                  {/* =========================================
-                      ALL RECORDS LOADED
-                  ========================================= */}
+                  {/* ALL RECORDS LOADED */}
 
                   {!hasNextPage && !isFetchNextPageError && (
                     <div className="flex min-h-[50px] items-center justify-center gap-2 bg-[#f3f6fc] px-4 py-3 text-sm text-[#536087]">
