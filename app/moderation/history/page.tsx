@@ -136,8 +136,7 @@ export default function History() {
    * - The user changes filters.
    * - A later request returns a different error.
    *
-   * The denial is cleared only after an explicit recovery request
-   * is successful.
+   * The denial is cleared only after a successful fresh recovery.
    */
   const [authorizationDenial, setAuthorizationDenial] =
     useState<AuthorizationDenial | null>(null);
@@ -146,8 +145,8 @@ export default function History() {
    * Indicates that the user explicitly requested recovery.
    *
    * Automatic fetching stays disabled during an authorization
-   * denial. This flag temporarily enables the query so that the
-   * user can explicitly retry.
+   * denial. This flag temporarily enables the query while the
+   * explicit recovery request is running.
    */
   const [isRecoveryRequested, setIsRecoveryRequested] = useState(false);
 
@@ -252,34 +251,44 @@ export default function History() {
   /**
    * Record the first authorization denial.
    *
-   * Preserve its original status if another request subsequently
-   * returns a different error.
+   * Do not evict the query in this effect. Recording the denial
+   * causes queryEnabled to become false. Cache eviction happens
+   * in a separate effect after that disabled state has rendered.
    *
-   * Evict all moderation-history query variants, including the
-   * currently active query.
-   *
-   * Because queryEnabled becomes false, removing the active query
-   * cannot trigger an automatic request loop.
+   * This ordering prevents removing the active query while its
+   * observer is still enabled, which could recreate the query
+   * and start another unauthorized request.
    */
   useEffect(() => {
-    if (!hasCurrentAuthorizationError) {
+    if (!hasCurrentAuthorizationError || authorizationDenial !== null) {
       return;
     }
 
     const status = httpStatus as 401 | 403;
 
-    setAuthorizationDenial((current) => {
-      if (current !== null) {
-        return current;
-      }
-
-      return {
-        status,
-        timestamp: Date.now(),
-      };
+    setAuthorizationDenial({
+      status,
+      timestamp: Date.now(),
     });
 
     setIsRecoveryRequested(false);
+  }, [hasCurrentAuthorizationError, httpStatus, authorizationDenial]);
+
+  // ----------------------------------------------------------
+  // EVICT MODERATION HISTORY CACHE AFTER FETCHING IS SUSPENDED
+  // ----------------------------------------------------------
+
+  /**
+   * This effect runs after authorizationDenial has been recorded
+   * and queryEnabled has become false.
+   *
+   * Therefore, removing the active query cannot cause an
+   * automatic request to restart.
+   */
+  useEffect(() => {
+    if (authorizationDenial === null) {
+      return;
+    }
 
     queryClient.removeQueries({
       queryKey: ["admin", "moderation-history"],
@@ -287,7 +296,7 @@ export default function History() {
 
     setKnownModerators(new Map());
     setExpandedRows(new Set());
-  }, [hasCurrentAuthorizationError, httpStatus, queryClient]);
+  }, [authorizationDenial, queryClient]);
 
   // ----------------------------------------------------------
   // EFFECTIVE AUTHORIZATION STATUS
@@ -626,6 +635,10 @@ export default function History() {
    * Authorization recovery:
    *   Temporarily enable the query and explicitly refetch it.
    *
+   * If recovery fails, reset isRecoveryRequested while retaining
+   * authorizationDenial. This allows the next button click to
+   * initiate another explicit recovery request.
+   *
    * The denial is not cleared here. Only a successful fresh
    * response can clear it.
    */
@@ -636,6 +649,17 @@ export default function History() {
 
     if (authorizationDenial) {
       setIsRecoveryRequested(true);
+
+      void refetch()
+        .then((result) => {
+          if (result.isError) {
+            setIsRecoveryRequested(false);
+          }
+        })
+        .catch(() => {
+          setIsRecoveryRequested(false);
+        });
+
       return;
     }
 
