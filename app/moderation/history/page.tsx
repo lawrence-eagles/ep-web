@@ -131,13 +131,34 @@ export default function History() {
   const [reportId, setReportId] = useState("");
 
   // ----------------------------------------------------------
+  // AUTHORIZATION DENIAL STATE
+  // ----------------------------------------------------------
+
+  /**
+   * Stores the time at which the page received an authorization
+   * denial.
+   *
+   * This state is deliberately independent of React Query's
+   * current error because a later 500 or other error can replace
+   * the original 401/403 error.
+   *
+   * The denial remains active across filter changes. It is only
+   * cleared after the currently selected query successfully
+   * fetches fresh data.
+   */
+  const [authorizationDeniedAt, setAuthorizationDeniedAt] = useState<
+    number | null
+  >(null);
+
+  // ----------------------------------------------------------
   // MODERATOR OPTIONS CACHE
   // ----------------------------------------------------------
 
   // Preserve moderator choices discovered from previously loaded
   // pages, even when the current filters remove those pages.
   //
-  // This cache is suppressed when the API returns 401 or 403.
+  // This cache is cleared and suppressed after an authorization
+  // denial.
 
   const [knownModerators, setKnownModerators] = useState<Map<string, string>>(
     () => new Map(),
@@ -197,6 +218,7 @@ export default function History() {
   const {
     data,
     error,
+    dataUpdatedAt,
     isPending,
     isError,
     isFetching,
@@ -208,13 +230,78 @@ export default function History() {
   } = useFetchModerationHistory(filters);
 
   // ----------------------------------------------------------
-  // AUTHORIZATION STATUS
+  // CURRENT QUERY AUTHORIZATION ERROR
   // ----------------------------------------------------------
 
   const httpStatus = getHttpStatus(error);
 
-  const isAuthorizationError =
+  const hasCurrentAuthorizationError =
     isError && (httpStatus === 401 || httpStatus === 403);
+
+  // ----------------------------------------------------------
+  // RECORD AUTHORIZATION DENIAL
+  // ----------------------------------------------------------
+
+  /**
+   * Once a 401/403 is received, preserve that denial even if a
+   * later request replaces the current query error with a 500.
+   *
+   * Do not clear this state merely because the current query
+   * error changes or because another filter has cached data.
+   */
+  useEffect(() => {
+    if (!hasCurrentAuthorizationError) {
+      return;
+    }
+
+    setAuthorizationDeniedAt((current) => current ?? Date.now());
+
+    // Clear page-level information derived from previously
+    // authorized audit records.
+    setKnownModerators(new Map());
+    setExpandedRows(new Set());
+  }, [hasCurrentAuthorizationError]);
+
+  // ----------------------------------------------------------
+  // CLEAR DENIAL AFTER A SUCCESSFUL CURRENT QUERY FETCH
+  // ----------------------------------------------------------
+
+  /**
+   * dataUpdatedAt changes when React Query successfully receives
+   * fresh data for the active query.
+   *
+   * Requiring dataUpdatedAt to be newer than the denial timestamp
+   * prevents cached results from another filter from clearing the
+   * denial when switching filters.
+   *
+   * isError must also be false. A later non-auth error must never
+   * clear the authorization denial.
+   */
+  useEffect(() => {
+    if (
+      authorizationDeniedAt === null ||
+      isError ||
+      isFetching ||
+      !data ||
+      dataUpdatedAt <= authorizationDeniedAt
+    ) {
+      return;
+    }
+
+    setAuthorizationDeniedAt(null);
+  }, [authorizationDeniedAt, data, dataUpdatedAt, isError, isFetching]);
+
+  // ----------------------------------------------------------
+  // EFFECTIVE AUTHORIZATION STATUS
+  // ----------------------------------------------------------
+
+  /**
+   * The current error catches the denial immediately.
+   * authorizationDeniedAt keeps it active after that error is
+   * replaced and when the user switches to another filter.
+   */
+  const isAuthorizationError =
+    hasCurrentAuthorizationError || authorizationDeniedAt !== null;
 
   // ----------------------------------------------------------
   // FLATTEN PAGINATED RESULTS
@@ -224,8 +311,8 @@ export default function History() {
     return data?.pages.flatMap((page) => page.actions) ?? [];
   }, [data]);
 
-  // Never render cached audit records after an authorization
-  // denial, including when the denial happens during pagination.
+  // Never render cached audit records while an authorization
+  // denial is active, regardless of the current query error.
 
   const displayActions = isAuthorizationError ? [] : actions;
 
@@ -345,12 +432,14 @@ export default function History() {
   // ----------------------------------------------------------
 
   const moderatorOptions = useMemo(() => {
-    // Do not expose moderator names retained from cached history
-    // after an authorization denial.
+    // Do not expose moderator information from cached history
+    // while an authorization denial is active.
 
-    const moderators = isAuthorizationError
-      ? new Map<string, string>()
-      : new Map(knownModerators);
+    if (isAuthorizationError) {
+      return [];
+    }
+
+    const moderators = new Map(knownModerators);
 
     // Include moderators from currently displayed pages.
 
