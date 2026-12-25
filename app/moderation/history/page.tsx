@@ -260,7 +260,13 @@ export default function History() {
    * and start another unauthorized request.
    */
   useEffect(() => {
-    if (!hasCurrentAuthorizationError || authorizationDenial !== null) {
+    if (!hasCurrentAuthorizationError) {
+      return;
+    }
+
+    setIsRecoveryRequested(false);
+
+    if (authorizationDenial !== null) {
       return;
     }
 
