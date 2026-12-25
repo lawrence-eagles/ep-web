@@ -281,3 +281,57 @@ export interface ToastStateBannedUsers {
   type: "success" | "error";
   message: string;
 }
+
+// ============================================================
+// MODERATION HISTORY TYPES
+// ============================================================
+
+export interface Moderator {
+  id: string;
+  name: string | null;
+  email: string | null;
+  image: string | null;
+}
+
+export interface ModerationTarget {
+  type: string;
+  id: string;
+}
+
+export interface ModerationAction {
+  id: string;
+  moderator: Moderator | null;
+  actionType: string;
+  target: ModerationTarget;
+  commentId: string | null;
+  reportId: string | null;
+  reason: string;
+  metadata: Record<string, unknown> | null;
+  createdAt: string;
+}
+
+export interface ModerationPagination {
+  limit: number;
+  nextCursor: string | null;
+  hasMore: boolean;
+}
+
+export interface ModerationHistoryResponse {
+  actions: ModerationAction[];
+  pagination: ModerationPagination;
+}
+
+export interface ModerationHistoryFilters {
+  search: string;
+  actionType: string;
+  targetType: string;
+  moderatorId: string;
+  commentId: string;
+  reportId: string;
+}
+
+export type ModerationHistoryQueryKey = readonly [
+  "admin",
+  "moderation-history",
+  ModerationHistoryFilters,
+];
