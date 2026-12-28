@@ -89,8 +89,6 @@ export default function WaitlistDashboard() {
   useEffect(() => {
     const target = observerRef.current;
 
-    // Do not initialize the observer while a background
-    // refresh or another subscriber request is in progress.
     if (!target || !hasNextPage || subscribersError || subscribersFetching) {
       return;
     }
@@ -213,22 +211,12 @@ export default function WaitlistDashboard() {
           ================================================= */}
 
           <section aria-label="Waitlist statistics" className="mb-6">
-            {statsLoading ? (
+            {statsLoading && !stats ? (
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
                 {Array.from({ length: 5 }).map((_, index) => (
                   <StatCardSkeleton key={index} />
                 ))}
               </div>
-            ) : statsError ? (
-              <ErrorMessage
-                message={
-                  statsErrorObject instanceof Error
-                    ? statsErrorObject.message
-                    : "Unable to load waitlist statistics."
-                }
-                onRetry={() => void refetchStats()}
-                loading={statsFetching}
-              />
             ) : stats ? (
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
                 <StatCard
@@ -281,6 +269,16 @@ export default function WaitlistDashboard() {
                   descriptionColor="text-[#475569]"
                 />
               </div>
+            ) : statsError ? (
+              <ErrorMessage
+                message={
+                  statsErrorObject instanceof Error
+                    ? statsErrorObject.message
+                    : "Unable to load waitlist statistics."
+                }
+                onRetry={() => void refetchStats()}
+                loading={statsFetching}
+              />
             ) : null}
           </section>
 
@@ -298,14 +296,8 @@ export default function WaitlistDashboard() {
                 Subscriber Distribution
               </h2>
 
-              {statsLoading ? (
+              {statsLoading && !stats ? (
                 <DashboardChartSkeleton />
-              ) : statsError ? (
-                <ErrorMessage
-                  message="Unable to load subscriber distribution."
-                  onRetry={() => void refetchStats()}
-                  loading={statsFetching}
-                />
               ) : stats ? (
                 <div className="flex min-h-[260px] flex-col items-center justify-center gap-7 sm:flex-row sm:justify-around sm:gap-8">
                   {/* DONUT CHART */}
@@ -361,6 +353,12 @@ export default function WaitlistDashboard() {
                     />
                   </div>
                 </div>
+              ) : statsError ? (
+                <ErrorMessage
+                  message="Unable to load subscriber distribution."
+                  onRetry={() => void refetchStats()}
+                  loading={statsFetching}
+                />
               ) : null}
             </div>
 
@@ -374,8 +372,6 @@ export default function WaitlistDashboard() {
               </h2>
 
               <div className="flex flex-1 flex-col justify-center gap-4">
-                {/* VIEW ALL SUBSCRIBERS */}
-
                 <Link
                   href="/waitlist/subscribers"
                   className="flex min-h-[68px] items-center justify-center gap-4 rounded-2xl bg-[#0866e8] px-4 py-4 text-center text-[16px] font-semibold text-white shadow-sm transition-colors hover:bg-[#0756c7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0866e8] sm:text-[18px]"
@@ -391,8 +387,6 @@ export default function WaitlistDashboard() {
                   <ArrowRight size={23} className="shrink-0" />
                 </Link>
 
-                {/* EXPORT SUBSCRIBERS */}
-
                 <Link
                   href="/waitlist/export"
                   className="flex min-h-[68px] items-center justify-center gap-4 rounded-2xl border border-[#0866e8] bg-white px-4 py-4 text-center text-[16px] font-semibold text-[#0866e8] transition-colors hover:bg-[#edf4ff] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0866e8] sm:text-[18px]"
@@ -401,8 +395,6 @@ export default function WaitlistDashboard() {
 
                   <span>Export Subscribers</span>
                 </Link>
-
-                {/* REFRESH STATISTICS */}
 
                 <button
                   type="button"
@@ -433,9 +425,7 @@ export default function WaitlistDashboard() {
           ================================================= */}
 
           <section className="overflow-hidden rounded-2xl border border-[#e6eaf3] bg-white shadow-[0_2px_8px_rgba(16,22,77,0.03)]">
-            {/* ---------------------------------------------
-                SECTION HEADER
-            --------------------------------------------- */}
+            {/* SECTION HEADER */}
 
             <div className="flex items-center justify-between gap-3 px-5 pt-5 pb-4 sm:px-6">
               <div>
@@ -457,9 +447,7 @@ export default function WaitlistDashboard() {
               </Link>
             </div>
 
-            {/* ---------------------------------------------
-                SUBSCRIBERS CONTENT
-            --------------------------------------------- */}
+            {/* SUBSCRIBERS CONTENT */}
 
             <div className="px-4 pb-4 sm:px-5">
               {subscribersLoading ? (
@@ -630,9 +618,7 @@ export default function WaitlistDashboard() {
                     })}
                   </div>
 
-                  {/* ---------------------------------------
-                      INFINITE SCROLL OBSERVER
-                  --------------------------------------- */}
+                  {/* INFINITE SCROLL OBSERVER */}
 
                   <div
                     ref={observerRef}
@@ -658,9 +644,7 @@ export default function WaitlistDashboard() {
                     ) : null}
                   </div>
 
-                  {/* ---------------------------------------
-                      SUBSCRIBER QUERY ERROR
-                  --------------------------------------- */}
+                  {/* SUBSCRIBER QUERY ERROR */}
 
                   {subscribersError && subscribers.length > 0 && (
                     <div className="mt-2">
@@ -688,9 +672,7 @@ export default function WaitlistDashboard() {
             </div>
           </section>
 
-          {/* =================================================
-              FOOTER
-          ================================================= */}
+          {/* FOOTER */}
 
           <footer className="mt-6 flex flex-col items-center justify-between gap-2 border-t border-[#e6eaf3] py-5 text-xs text-[#94a3b8] sm:flex-row">
             <p>
