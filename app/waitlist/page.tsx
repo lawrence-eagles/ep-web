@@ -280,6 +280,27 @@ export default function WaitlistDashboard() {
                 loading={statsFetching}
               />
             ) : null}
+
+            {/* ------------------------------------------------
+                CACHED STATISTICS REFRESH WARNING
+            ------------------------------------------------ */}
+
+            {statsError && stats && (
+              <div
+                role="status"
+                className="mt-3 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800"
+              >
+                <AlertCircle
+                  size={18}
+                  className="mt-0.5 shrink-0 text-amber-600"
+                />
+
+                <p>
+                  Unable to refresh waitlist statistics. Showing the last
+                  successfully loaded data. Please try refreshing again.
+                </p>
+              </div>
+            )}
           </section>
 
           {/* =================================================
