@@ -50,7 +50,7 @@ https://simpleicons.org/
  -->
 
 <!--
-The code above is my moderation/history/page.tsx code. Update the code to implement the UI of the image i uploaded.
+The code above is my waitlist/page.tsx code. Update the code to implement the UI of the image i uploaded.
 
 Note I am using Vinext.
 1. Use Tailwind CSS 4
@@ -71,12 +71,21 @@ import it like this and use it: "@/components/moderation/ModerationSidebar"
 
 import it like this and use it: import ModerationHeader from "@/components/moderation/ModerationHeader"
 
-11. You can get the moderatin history list for this page by calling my fetchModerationHistoryController controller below:
+11. Use infinite scroll for the Recent Subscribers
+
+12. You can get the Recent Subscribers list for this page by calling my adminListSubscribers controller below:
 
 
 
-12. Use infinite scroll
+13. You can get the stats data by calling my adminWaitlistStats controller below:
 
 
-return a complete production ready moderation/history/page.tsx code. do not omit or miss anything.
+
+14. The "View All Subscribers" button should link to /waitlist/subscribers
+15. The "Export Subscribers" button should link to /waitlist/export
+16. In the Recent Subscribers Header the "View all" link should link to /waitlist/subscribers
+17. In the Recent Subscribers list, the "View" action button should link to /waitlist/subscribers/[id]
+
+
+return a complete production ready waitlist/page.tsx code. do not omit or miss anything.
  -->

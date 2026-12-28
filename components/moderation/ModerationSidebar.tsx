@@ -15,6 +15,8 @@ import {
   CircleSlash,
   Menu,
   X,
+  UsersRound,
+  Download,
 } from "lucide-react";
 
 // ============================================================
@@ -23,9 +25,19 @@ import {
 
 const moderationMenuItems = [
   {
-    label: "Dashboard",
-    href: "/moderation",
+    label: "Waitlist Dashboard",
+    href: "/waitlist",
     icon: LayoutDashboard,
+  },
+  {
+    label: "Subscribers",
+    href: "/waitlist/subscribers",
+    icon: UsersRound,
+  },
+  {
+    label: "Export",
+    href: "/waitlist/export",
+    icon: Download,
   },
   {
     label: "Moderation",
@@ -43,14 +55,14 @@ const moderationMenuItems = [
     icon: History,
   },
   {
-    label: "Analytics",
-    href: "/moderation/analytics",
-    icon: ChartNoAxesColumn,
-  },
-  {
     label: "Banned Users",
     href: "/moderation/banned-users",
     icon: CircleSlash,
+  },
+  {
+    label: "Analytics",
+    href: "/moderation/analytics",
+    icon: ChartNoAxesColumn,
   },
 ];
 
