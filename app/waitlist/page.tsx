@@ -69,6 +69,7 @@ export default function WaitlistDashboard() {
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
+    isFetchNextPageError,
     isFetching: subscribersFetching,
     refetch: refetchSubscribers,
   } = useWaitlistDashboardInfiniteQuery();
@@ -88,7 +89,9 @@ export default function WaitlistDashboard() {
   useEffect(() => {
     const target = observerRef.current;
 
-    if (!target || !hasNextPage || subscribersError) {
+    // Do not initialize the observer while a background
+    // refresh or another subscriber request is in progress.
+    if (!target || !hasNextPage || subscribersError || subscribersFetching) {
       return;
     }
 
@@ -96,7 +99,12 @@ export default function WaitlistDashboard() {
       (entries) => {
         const entry = entries[0];
 
-        if (entry.isIntersecting && hasNextPage && !isFetchingNextPage) {
+        if (
+          entry.isIntersecting &&
+          hasNextPage &&
+          !isFetchingNextPage &&
+          !subscribersFetching
+        ) {
           void fetchNextPage();
         }
       },
@@ -112,7 +120,13 @@ export default function WaitlistDashboard() {
     return () => {
       observer.disconnect();
     };
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage, subscribersError]);
+  }, [
+    hasNextPage,
+    isFetchingNextPage,
+    subscribersFetching,
+    fetchNextPage,
+    subscribersError,
+  ]);
 
   // ----------------------------------------------------------
   // DERIVED STATISTICS
@@ -645,7 +659,7 @@ export default function WaitlistDashboard() {
                   </div>
 
                   {/* ---------------------------------------
-                      NEXT PAGE ERROR
+                      SUBSCRIBER QUERY ERROR
                   --------------------------------------- */}
 
                   {subscribersError && subscribers.length > 0 && (
@@ -656,8 +670,16 @@ export default function WaitlistDashboard() {
                             ? subscribersErrorObject.message
                             : "Unable to load more subscribers."
                         }
-                        onRetry={() => void fetchNextPage()}
-                        loading={isFetchingNextPage}
+                        onRetry={() =>
+                          void (isFetchNextPageError
+                            ? fetchNextPage()
+                            : refetchSubscribers())
+                        }
+                        loading={
+                          isFetchNextPageError
+                            ? isFetchingNextPage
+                            : subscribersFetching
+                        }
                       />
                     </div>
                   )}
