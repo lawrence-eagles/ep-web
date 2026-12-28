@@ -335,3 +335,43 @@ export type ModerationHistoryQueryKey = readonly [
   "moderation-history",
   ModerationHistoryFilters,
 ];
+
+// ============================================================
+// WAITLIST DASHBOARD TYPES
+// ============================================================
+
+export type SubscriberStatus =
+  | "pending"
+  | "confirmed"
+  | "unsubscribed"
+  | "bounced";
+
+export interface WaitlistStats {
+  total: number;
+  pending: number;
+  confirmed: number;
+  unsubscribed: number;
+  bounced: number;
+}
+
+interface WaitlistSubscriber {
+  id: string;
+  email: string;
+  status: SubscriberStatus;
+  source: string;
+  consentAt: string | null;
+  confirmedAt: string | null;
+  unsubscribedAt: string | null;
+  createdAt: string;
+}
+
+interface SubscribersPagination {
+  limit: number;
+  hasMore: boolean;
+  nextCursor: string | null;
+}
+
+export interface SubscribersResponse {
+  data: WaitlistSubscriber[];
+  pagination: SubscribersPagination;
+}
