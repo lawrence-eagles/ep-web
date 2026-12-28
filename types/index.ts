@@ -375,3 +375,38 @@ export interface SubscribersResponse {
   data: WaitlistSubscriber[];
   pagination: SubscribersPagination;
 }
+
+// ============================================================
+// WAITLIST SUBSCRIBER TYPES
+// ============================================================
+
+export type WaitlistSubscriberStatus =
+  | "pending"
+  | "confirmed"
+  | "unsubscribed"
+  | "bounced";
+
+type Subscriber = {
+  id: string;
+  email: string;
+  status: WaitlistSubscriberStatus;
+  source: string;
+  consentAt: string | null;
+  confirmedAt: string | null;
+  unsubscribedAt: string | null;
+  createdAt: string;
+};
+
+export type WaitlistSubscribersResponse = {
+  data: Subscriber[];
+  pagination: {
+    limit: number;
+    hasMore: boolean;
+    nextCursor: string | null;
+  };
+};
+
+export type SubscriberFilters = {
+  search: string;
+  status: WaitlistSubscriberStatus | "all";
+};

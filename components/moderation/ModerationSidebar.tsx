@@ -25,21 +25,6 @@ import {
 
 const moderationMenuItems = [
   {
-    label: "Waitlist Dashboard",
-    href: "/waitlist",
-    icon: LayoutDashboard,
-  },
-  {
-    label: "Subscribers",
-    href: "/waitlist/subscribers",
-    icon: UsersRound,
-  },
-  {
-    label: "Export",
-    href: "/waitlist/export",
-    icon: Download,
-  },
-  {
     label: "Moderation",
     href: "/moderation/reports",
     icon: Shield,
@@ -63,6 +48,21 @@ const moderationMenuItems = [
     label: "Analytics",
     href: "/moderation/analytics",
     icon: ChartNoAxesColumn,
+  },
+  {
+    label: "Waitlist",
+    href: "/waitlist",
+    icon: LayoutDashboard,
+  },
+  {
+    label: "Subscribers",
+    href: "/waitlist/subscribers",
+    icon: UsersRound,
+  },
+  {
+    label: "Export",
+    href: "/waitlist/export",
+    icon: Download,
   },
 ];
 
@@ -93,7 +93,8 @@ export default function ModerationSidebar() {
   // ----------------------------------------------------------
 
   const isActive = (href: string) => {
-    if (href === "/moderation") {
+    //Note I added: href === "/waitlist"
+    if (href === "/moderation" || href === "/waitlist") {
       return pathname === href;
     }
 
