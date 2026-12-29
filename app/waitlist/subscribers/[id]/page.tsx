@@ -43,6 +43,7 @@ export default function WaitlistSubscriberDetail() {
   const {
     data: subscriber,
     isLoading,
+    isPending,
     isError,
     error,
     isFetching,
@@ -83,7 +84,8 @@ export default function WaitlistSubscriberDetail() {
   // LOADING / INVALID ID
   // ----------------------------------------------------------
 
-  const isInitialLoading = !subscriber && (isLoading || !subscriberId);
+  // isPending also covers initial queries paused while offline.
+  const isInitialLoading = !subscriber && (isPending || !subscriberId);
 
   const isNotFound = error instanceof ApiError && error.status === 404;
 
@@ -207,6 +209,44 @@ export default function WaitlistSubscriberDetail() {
                   </div>
                 )}
               </section>
+
+              {/* ============================================
+                  BACKGROUND REFRESH ERROR
+              ============================================ */}
+
+              {isError && subscriber && (
+                <div
+                  role="alert"
+                  className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[#fecaca] bg-[#fff5f5] px-5 py-4"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-[#b42318]">
+                      Unable to refresh subscriber information
+                    </p>
+
+                    <p className="mt-1 text-sm text-[#8f3535]">
+                      {error?.message ||
+                        "Your displayed information may be outdated. Please try refreshing again."}
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void refetch();
+                    }}
+                    disabled={isFetching}
+                    className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-lg border border-[#fecaca] bg-white px-4 text-sm font-semibold text-[#b42318] transition-colors hover:bg-[#fff0f0] disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <RefreshCw
+                      size={15}
+                      className={isFetching ? "animate-spin" : ""}
+                    />
+
+                    {isFetching ? "Retrying..." : "Retry"}
+                  </button>
+                </div>
+              )}
 
               {/* ============================================
                   SUBSCRIBER INFORMATION + TIMELINE

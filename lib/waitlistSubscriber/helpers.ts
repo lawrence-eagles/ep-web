@@ -56,8 +56,9 @@ export async function fetchSubscriber(
     signal,
   });
 
-  let result: SubscriberApiResponse | ApiErrorResponse;
+  let result: unknown;
 
+  // Parse the response body.
   try {
     result = await response.json();
   } catch {
@@ -67,20 +68,33 @@ export async function fetchSubscriber(
     );
   }
 
+  // Validate that the response body is a non-null object.
+  // Arrays are not valid API response objects either.
+  if (typeof result !== "object" || result === null || Array.isArray(result)) {
+    throw new ApiError(
+      "The server returned an invalid response. Please try again.",
+      response.status,
+    );
+  }
+
+  // Handle unsuccessful HTTP responses.
   if (!response.ok) {
     const message =
-      "error" in result && result.error
+      "error" in result &&
+      typeof result.error === "string" &&
+      result.error.trim().length > 0
         ? result.error
         : "Unable to load subscriber details.";
 
     throw new ApiError(message, response.status);
   }
 
+  // Validate the successful response structure.
   if (
     !("data" in result) ||
-    !result.data ||
-    typeof result.data.id !== "string" ||
-    typeof result.data.email !== "string"
+    typeof result.data !== "object" ||
+    result.data === null ||
+    Array.isArray(result.data)
   ) {
     throw new ApiError(
       "The server returned incomplete subscriber information.",
@@ -88,7 +102,22 @@ export async function fetchSubscriber(
     );
   }
 
-  return result.data;
+  // Validate the required subscriber fields.
+  if (
+    !("id" in result.data) ||
+    typeof result.data.id !== "string" ||
+    result.data.id.trim().length === 0 ||
+    !("email" in result.data) ||
+    typeof result.data.email !== "string" ||
+    result.data.email.trim().length === 0
+  ) {
+    throw new ApiError(
+      "The server returned incomplete subscriber information.",
+      response.status,
+    );
+  }
+
+  return result.data as WaitlistSubscriberDetail;
 }
 
 // ============================================================

@@ -17,11 +17,16 @@ export default function StatusBadge({
   const isConfirmed = normalizedStatus === "confirmed";
   const isUnsubscribed = normalizedStatus === "unsubscribed";
 
-  const Icon = isConfirmed ? CheckCircle2 : isUnsubscribed ? XCircle : Clock3;
+  const isBounced = normalizedStatus === "bounced";
+  const Icon = isConfirmed
+    ? CheckCircle2
+    : isUnsubscribed || isBounced
+      ? XCircle
+      : Clock3;
 
   const styles = isConfirmed
     ? "border-[#b8efd0] bg-[#e8fbf0] text-[#079653]"
-    : isUnsubscribed
+    : isUnsubscribed || isBounced
       ? "border-[#fecaca] bg-[#fff0f0] text-[#dc2626]"
       : "border-[#fed7aa] bg-[#fff7ed] text-[#c66b13]";
 
