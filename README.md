@@ -50,7 +50,7 @@ https://simpleicons.org/
  -->
 
 <!--
-The code above is my waitlist/subscribers/page.tsx code. Update the code to implement the UI of the image i uploaded.
+The code above is my waitlist/subscribers/[id]/page.tsx code. Update the code to implement the UI of the image i uploaded.
 
 Note I am using Vinext.
 1. Use Tailwind CSS 4
@@ -66,23 +66,25 @@ Note I am using Vinext.
 
 import it like this and use it: "@/components/moderation/ModerationSidebar"
 
+
 10. I have created the header component already. Below is the header component:
 
 
 import it like this and use it: import ModerationHeader from "@/components/moderation/ModerationHeader"
 
-11. Use infinite scroll
+11. I am linking from the subscriber list page to this page like this:
 
-12. You can get the Subscribers list for this page by calling my adminListSubscribers controller below:
+<Link
+  href={`/waitlist/subscribers/${encodeURIComponent(
+    subscriber.id,
+  )}`}
+>
+  View
+</Link>
+
+12. You can get the Subscriber detail for this page by calling my adminGetSubscriber controller below:
 
 
 
-13. You can get the stats data by calling my adminWaitlistStats controller below:
-
-
-
-14. In the Subscribers list, the "View" action button should link to /waitlist/subscribers/[id]
-
-
-return a complete production ready waitlist/subscribers/page.tsx code. do not omit or miss anything.
+return a complete production ready waitlist/subscribers/[id]/page.tsx code. do not omit or miss anything.
  -->

@@ -1,4 +1,4 @@
-import { type LucideIcon } from "lucide-react";
+import { type LucideIcon, CheckCircle2 } from "lucide-react";
 
 // ============================================================
 // Terms of Service & Privacy Policy Types
@@ -377,7 +377,7 @@ export interface SubscribersResponse {
 }
 
 // ============================================================
-// WAITLIST SUBSCRIBER TYPES
+// WAITLIST SUBSCRIBERS TYPES
 // ============================================================
 
 export type WaitlistSubscriberStatus =
@@ -410,3 +410,34 @@ export type SubscriberFilters = {
   search: string;
   status: WaitlistSubscriberStatus | "all";
 };
+
+// ============================================================
+// WAITLIST SUBSCRIBER TYPES
+// ============================================================
+
+type SubscriberStatusDetail = "pending" | "confirmed" | "unsubscribed" | string;
+
+export interface WaitlistSubscriberDetail {
+  id: string;
+  email: string;
+  status: SubscriberStatusDetail;
+  source: string | null;
+  consentAt: string | null;
+  verificationSentAt: string | null;
+  confirmedAt: string | null;
+  unsubscribedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SubscriberApiResponse {
+  data: WaitlistSubscriberDetail;
+}
+
+export interface TimelineEvent {
+  id: string;
+  title: string;
+  date: string;
+  icon: typeof CheckCircle2;
+  color: "blue" | "green" | "gray" | "red";
+}
