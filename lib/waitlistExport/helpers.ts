@@ -106,9 +106,17 @@ export async function exportSubscribers(): Promise<ExportResult> {
     cache: "no-store",
   });
 
+  // ----------------------------------------------------------
+  // HANDLE HTTP ERRORS
+  // ----------------------------------------------------------
+
   if (!response.ok) {
     throw new Error(await getErrorMessage(response));
   }
+
+  // ----------------------------------------------------------
+  // VALIDATE CONTENT TYPE
+  // ----------------------------------------------------------
 
   const contentType = response.headers.get("content-type") || "";
 
@@ -116,30 +124,131 @@ export async function exportSubscribers(): Promise<ExportResult> {
     throw new Error("The server did not return a valid CSV file.");
   }
 
+  // ----------------------------------------------------------
+  // READ CSV BLOB
+  // ----------------------------------------------------------
+
   const blob = await response.blob();
 
   if (blob.size === 0) {
     throw new Error("The exported CSV file is empty.");
   }
 
-  // Extract the filename from Content-Disposition.
-  const disposition = response.headers.get("content-disposition");
+  // ----------------------------------------------------------
+  // EXTRACT FILENAME FROM CONTENT-DISPOSITION
+  // ----------------------------------------------------------
 
-  const filenameMatch = disposition?.match(
-    /filename\s*=\s*(?:"([^"]+)"|([^;\s]+))/i,
+  const disposition = response.headers.get("content-disposition") || "";
+
+  /**
+   * Extract a Content-Disposition parameter.
+   *
+   * Supports:
+   * filename="waitlist.csv"
+   * filename=waitlist.csv
+   * filename*=UTF-8''waitlist%20export.csv
+   */
+  const getDispositionParameter = (
+    header: string,
+    parameter: "filename" | "filename*",
+  ): string | null => {
+    const escapedParameter = parameter.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+    const regex = new RegExp(
+      `(?:^|;)\\s*${escapedParameter}\\s*=\\s*(?:"((?:\\\\.|[^"])*)"|([^;]*))`,
+      "i",
+    );
+
+    const match = header.match(regex);
+
+    if (!match) {
+      return null;
+    }
+
+    // Quoted parameter: unescape quoted-pair characters.
+    if (match[1] !== undefined) {
+      return match[1].replace(/\\(.)/g, "$1").trim();
+    }
+
+    return match[2]?.trim() || null;
+  };
+
+  /**
+   * Decode RFC 5987 extended filename.
+   *
+   * Expected format:
+   * UTF-8'language'percent-encoded-value
+   *
+   * Unsupported encodings and malformed values return null.
+   * This allows the regular filename fallback to be used.
+   */
+  const decodeExtendedFilename = (value: string | null): string | null => {
+    if (!value) {
+      return null;
+    }
+
+    const extendedMatch = value.match(/^([^']*)'[^']*'(.*)$/s);
+
+    if (!extendedMatch) {
+      return null;
+    }
+
+    const charset = extendedMatch[1].trim().toLowerCase();
+    const encodedFilename = extendedMatch[2];
+
+    // Only UTF-8 is supported.
+    if (charset !== "utf-8") {
+      return null;
+    }
+
+    try {
+      return decodeURIComponent(encodedFilename);
+    } catch {
+      // Malformed percent escapes or invalid UTF-8.
+      return null;
+    }
+  };
+
+  // ----------------------------------------------------------
+  // PRIORITIZE FILENAME*
+  // ----------------------------------------------------------
+
+  const extendedFilename = decodeExtendedFilename(
+    getDispositionParameter(disposition, "filename*"),
   );
 
-  const filename =
-    filenameMatch?.[1] || filenameMatch?.[2] || "eaglespress-waitlist.csv";
+  const regularFilename = getDispositionParameter(disposition, "filename");
 
-  // Create a temporary download URL.
+  // RFC 6266: filename* takes precedence over filename.
+  const rawFilename =
+    extendedFilename || regularFilename || "eaglespress-waitlist.csv";
+
+  // ----------------------------------------------------------
+  // SANITIZE FILENAME
+  // ----------------------------------------------------------
+
+  const filename =
+    rawFilename
+      // Remove directory components.
+      .split(/[\\/]/)
+      .pop()
+      // Remove control characters and unsafe filesystem characters.
+      ?.replace(/[\u0000-\u001F\u007F<>:"|?*]/g, "_")
+      // Prevent leading/trailing whitespace and dots.
+      .trim()
+      .replace(/^\.+/, "")
+      .replace(/[.\s]+$/, "") || "eaglespress-waitlist.csv";
+
+  // ----------------------------------------------------------
+  // CREATE TEMPORARY DOWNLOAD URL
+  // ----------------------------------------------------------
+
   const objectUrl = window.URL.createObjectURL(blob);
 
   const downloadLink = document.createElement("a");
 
   downloadLink.href = objectUrl;
   downloadLink.download = filename;
-
   downloadLink.style.display = "none";
 
   document.body.appendChild(downloadLink);
@@ -149,12 +258,16 @@ export async function exportSubscribers(): Promise<ExportResult> {
   } finally {
     downloadLink.remove();
 
-    // Revoke the temporary URL after the browser has
-    // had time to begin processing the download.
+    // Revoke the object URL after the browser has started
+    // processing the download.
     window.setTimeout(() => {
       window.URL.revokeObjectURL(objectUrl);
     }, 1000);
   }
+
+  // ----------------------------------------------------------
+  // RETURN EXPORT RESULT
+  // ----------------------------------------------------------
 
   return {
     filename,

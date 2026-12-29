@@ -32,7 +32,7 @@ export default function Export() {
 
   const {
     data: stats,
-    isLoading,
+    isPending,
     isError,
     error,
     refetch,
@@ -107,7 +107,7 @@ export default function Export() {
                 SUBSCRIBER STATISTICS / CSV FORMAT
             ================================================== */}
 
-            {isLoading ? (
+            {isPending && !isError ? (
               <StatsSkeleton />
             ) : isError && !stats ? (
               <section
