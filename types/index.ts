@@ -441,3 +441,29 @@ export interface TimelineEvent {
   icon: typeof CheckCircle2;
   color: "blue" | "green" | "gray" | "red";
 }
+
+// ============================================================
+// WAITLIST EXPORT TYPES
+// ============================================================
+
+export interface WaitlistStatsExport {
+  total: number;
+  pending: number;
+  confirmed: number;
+  unsubscribed: number;
+  bounced: number;
+}
+
+export interface StatsResponse {
+  data?: WaitlistStatsExport;
+  total?: number;
+  pending?: number;
+  confirmed?: number;
+  unsubscribed?: number;
+  bounced?: number;
+}
+
+export interface ExportResult {
+  filename: string;
+  size: number;
+}
