@@ -126,10 +126,21 @@ export default function WaitlistSubscribers() {
   const observerTarget = useRef<HTMLDivElement | null>(null);
 
   const loadMoreSubscribers = useCallback(() => {
-    if (hasNextPage && !isFetchingNextPage && !isFetching) {
+    if (
+      hasNextPage &&
+      !isFetchingNextPage &&
+      !isFetching &&
+      !isFetchNextPageError
+    ) {
       void fetchNextPage();
     }
-  }, [hasNextPage, isFetchingNextPage, isFetching, fetchNextPage]);
+  }, [
+    hasNextPage,
+    isFetchingNextPage,
+    isFetching,
+    isFetchNextPageError,
+    fetchNextPage,
+  ]);
 
   useEffect(() => {
     const target = observerTarget.current;
@@ -139,7 +150,8 @@ export default function WaitlistSubscribers() {
       !hasNextPage ||
       isPending ||
       isLoadingError ||
-      isFetchingNextPage
+      isFetchingNextPage ||
+      isFetchNextPageError
     ) {
       return;
     }
@@ -169,6 +181,7 @@ export default function WaitlistSubscribers() {
     isPending,
     isLoadingError,
     isFetchingNextPage,
+    isFetchNextPageError,
     loadMoreSubscribers,
     subscribers.length,
   ]);
@@ -494,6 +507,35 @@ export default function WaitlistSubscribers() {
               )}
 
               {/* =================================================
+                  REFRESH ERROR
+
+                  IMPORTANT:
+                  This is deliberately outside the nonempty
+                  subscribers branch so it also appears when
+                  cached results contain zero subscribers.
+              ================================================= */}
+
+              {!isPending && isRefetchError && (
+                <div
+                  role="alert"
+                  className="flex flex-wrap items-center justify-between gap-3 border-b border-[#fecaca] bg-[#fff5f5] px-5 py-3"
+                >
+                  <p className="text-sm text-[#b42332]">
+                    Unable to refresh subscriber data. Showing previously loaded
+                    results.
+                  </p>
+
+                  <button
+                    type="button"
+                    onClick={() => void refetch()}
+                    className="text-sm font-semibold text-[#0866e8] hover:underline"
+                  >
+                    Retry
+                  </button>
+                </div>
+              )}
+
+              {/* =================================================
                   EMPTY STATE
               ================================================= */}
 
@@ -509,28 +551,6 @@ export default function WaitlistSubscribers() {
 
               {!isPending && !isLoadingError && subscribers.length > 0 && (
                 <>
-                  {/* Background refetch error */}
-
-                  {isRefetchError && (
-                    <div
-                      role="alert"
-                      className="flex flex-wrap items-center justify-between gap-3 border-b border-[#fecaca] bg-[#fff5f5] px-5 py-3"
-                    >
-                      <p className="text-sm text-[#b42332]">
-                        Unable to refresh subscriber data. Showing previously
-                        loaded results.
-                      </p>
-
-                      <button
-                        type="button"
-                        onClick={() => void refetch()}
-                        className="text-sm font-semibold text-[#0866e8] hover:underline"
-                      >
-                        Retry
-                      </button>
-                    </div>
-                  )}
-
                   <div className="overflow-x-auto">
                     <table className="w-full min-w-[1100px] border-collapse text-left">
                       {/* Table Header */}
@@ -642,7 +662,7 @@ export default function WaitlistSubscribers() {
                   </div>
 
                   {/* =================================================
-                        INFINITE SCROLL FOOTER
+                          INFINITE SCROLL FOOTER
                     ================================================= */}
 
                   <div

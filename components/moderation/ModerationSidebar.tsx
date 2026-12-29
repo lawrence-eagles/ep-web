@@ -93,7 +93,6 @@ export default function ModerationSidebar() {
   // ----------------------------------------------------------
 
   const isActive = (href: string) => {
-    //Note I added: href === "/waitlist"
     if (href === "/moderation" || href === "/waitlist") {
       return pathname === href;
     }
