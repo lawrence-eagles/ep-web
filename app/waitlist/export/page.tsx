@@ -110,6 +110,10 @@ export default function Export() {
             {isPending && !isError ? (
               <StatsSkeleton />
             ) : isError && !stats ? (
+              // ------------------------------------------------
+              // INITIAL FETCH ERROR: NO CACHED STATISTICS
+              // ------------------------------------------------
+
               <section
                 aria-live="polite"
                 className="flex flex-col items-center justify-center rounded-[20px] border border-red-200 bg-red-50 px-6 py-10 text-center"
@@ -141,10 +145,61 @@ export default function Export() {
                 </button>
               </section>
             ) : (
+              // ------------------------------------------------
+              // STATISTICS AVAILABLE
+              // ------------------------------------------------
+
               <section
                 aria-label="Export information"
                 className="grid grid-cols-1 gap-6 rounded-[20px] border border-[#e0e4ee] bg-white p-7 sm:grid-cols-2 sm:p-8"
               >
+                {/* ==================================================
+                    BACKGROUND REFETCH ERROR
+                ================================================== */}
+
+                {isError && stats && (
+                  <div
+                    role="alert"
+                    aria-live="assertive"
+                    className="col-span-full flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4"
+                  >
+                    <AlertCircle
+                      size={21}
+                      className="mt-0.5 shrink-0 text-red-600"
+                    />
+
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold text-red-700">
+                        Unable to refresh subscriber statistics
+                      </p>
+
+                      <p className="mt-1 text-sm text-red-600">
+                        {error?.message ||
+                          "Something went wrong while updating subscriber statistics. The previously loaded statistics are still displayed."}
+                      </p>
+
+                      <p className="mt-1 text-xs text-red-600">
+                        The subscriber count below may be outdated. Please try
+                        refreshing again.
+                      </p>
+
+                      <button
+                        type="button"
+                        onClick={() => refetch()}
+                        disabled={isFetching}
+                        className="mt-3 inline-flex items-center gap-2 rounded-lg bg-[#0866e8] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#0755c4] disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        <RefreshCw
+                          size={15}
+                          className={isFetching ? "animate-spin" : ""}
+                        />
+
+                        {isFetching ? "Retrying..." : "Try Again"}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 {/* TOTAL SUBSCRIBERS */}
 
                 <div className="flex min-w-0 items-center gap-8 border-b border-[#e0e4ee] pb-6 sm:border-r sm:border-b-0 sm:pb-0">
